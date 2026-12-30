@@ -1,0 +1,42 @@
+/* The start page of a game with agents, in the style of the Tactical display (css/tactical.css): the agents as a stack of
+   plates, the one chosen on a card with its four abilities. On while body.tactical-start is set (js/friends.js). */
+@font-face { font-family: "Saira Condensed"; font-weight: 500; src: url("../vendor/fonts/SairaCondensed-Medium.ttf"); }
+@font-face { font-family: "Saira Condensed"; font-weight: 600; src: url("../vendor/fonts/SairaCondensed-SemiBold.ttf"); }
+@font-face { font-family: "Saira Condensed"; font-weight: 700; src: url("../vendor/fonts/SairaCondensed-Bold.ttf"); }
+
+body.tactical-start {
+  --ts-own: #f6a940;
+  --ts-dark: #0c0d0f;
+  --ts-plate: rgba(12, 13, 15, 0.72);
+  --ts-corner: 4px;
+  --ts-line: 4px;
+  --ts-row-h: calc(3.3 * var(--text));
+  --ts-row-gap: 6px;
+  --ts-emblem: calc(2.1 * var(--text));
+  --ts-card-emblem: calc(6.4 * var(--text));
+  --ts-card-pad: calc(1.3 * var(--text));
+  --sign: "Saira Condensed", "Avenir Next Condensed", "Arial Narrow", sans-serif;
+}
+.tactical-start .agents { gap: var(--ts-row-gap); }
+.tactical-start .agents label { grid-template-columns: var(--ts-emblem) 4.6em 1fr; align-items: center; gap: 0.9em; min-height: var(--ts-row-h); padding: 0 1em; background: var(--ts-plate); border-radius: var(--ts-corner); box-shadow: inset 0 0 0 0 var(--ts-own); transition: box-shadow 0.12s ease-out; }
+.tactical-start .agents label:has(:checked) { box-shadow: inset var(--ts-line) 0 0 0 var(--ts-own); background: rgba(242, 243, 245, 0.14); }
+.tactical-start .agents label:has(:checked) b { text-decoration: none; }
+.agent-emblem { display: grid; place-items: center; width: var(--ts-emblem); height: var(--ts-emblem); border-radius: 50%; background: var(--silver); color: var(--ts-dark); }
+.agent-emblem .icon { height: 52%; }
+.tactical-start .agents label:has(:checked) .agent-emblem, #kit-title .agent-emblem { background: var(--ts-own); }
+.tactical-start #kit-title { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: 0.6em; margin: 0; padding: var(--ts-card-pad); background: var(--ts-plate); border-radius: var(--ts-corner) var(--ts-corner) 0 0; border-top: var(--ts-line) solid var(--ts-own); font-size: calc(2.6 * var(--text)); line-height: 1; }
+#kit-title .agent-emblem { grid-row: span 2; width: var(--ts-card-emblem); height: var(--ts-card-emblem); }
+#kit-title b { align-self: end; }
+#kit-title small { align-self: start; margin-top: 0.3em; color: var(--silver); font: 500 var(--text) / 1.3 var(--sign); }
+.tactical-start #kit { padding: 0 var(--ts-card-pad) var(--ts-card-pad); background: var(--ts-plate); border-radius: 0 0 var(--ts-corner) var(--ts-corner); }
+.tactical-start #kit kbd { padding: 0.2em 0; background: var(--silver); color: var(--ts-dark); border-radius: 2px; }
+.tactical-start #play { background: var(--ts-own); border-radius: var(--ts-corner); font: 700 calc(1.25 * var(--text)) / 1.2 var(--sign); }
+.tactical-start #play:hover:not(:disabled) { background: #ffbe66; }
+.start-map { margin: 0; color: var(--ts-own); font: 600 calc(1.2 * var(--text)) / 1.2 var(--sign); }
+/* The controls are folded here, under their own word. */
+.tactical-start #how > h2:last-of-type { display: none; }
+.tactical-start #how summary { font: 700 calc(1.6 * var(--small)) / 1.2 var(--sign); text-decoration: none; }
+.tactical-start #how summary::after { content: " +"; color: var(--ts-own); }
+.tactical-start #how details[open] summary::after { content: " \2013"; }
+.tactical-start #rules { margin-bottom: 1.2em; }
+.tactical-start #how > h2:not(#kit-title) { margin-top: 1.2em; }

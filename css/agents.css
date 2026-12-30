@@ -1,0 +1,60 @@
+/* The agents' page: the abilities at the foot of the picture (js/agentbar.js), what stands under the crosshair while one is in
+   hand, and the choice of the agent on the start page (js/friends.js). Silver on the picture, nothing behind it. */
+
+#agentbar { position: absolute; left: 50%; bottom: calc(var(--under, 0px) + var(--s) * 20); transform: translateX(-50%); display: grid; justify-items: center; gap: calc(var(--s) * 10); color: var(--ink); font: 600 calc(var(--s) * 15) / 1.2 var(--text-face); text-shadow: var(--edge); }
+#agentbar.none .ag-row { display: none; }
+.ag-row { display: flex; gap: calc(var(--s) * 20); }
+.ag-cell { position: relative; display: grid; grid-template-rows: calc(var(--s) * 12) auto auto; justify-items: center; align-items: center; row-gap: calc(var(--s) * 4); width: calc(var(--s) * 44); padding-bottom: calc(var(--s) * 5); }
+.ag-cell::after { content: ""; position: absolute; left: 12%; right: 12%; bottom: 0; height: calc(var(--s) * 2.5); background: var(--ink); box-shadow: 0 0 0 1px var(--rim); transform: scaleX(0); transition: transform 0.12s ease-out; }
+.ag-cell.held::after { transform: none; }
+.ag-art .icon { height: calc(var(--s) * 28); overflow: visible; }
+.ag-art .icon path { stroke: var(--rim); stroke-width: 2.4px; paint-order: stroke; }
+.ag-cell.spent .ag-art { opacity: 0.42; }
+.ag-cell kbd { font: 700 calc(var(--s) * 14) / 1 var(--sign); color: var(--silver); }
+.ag-cell.held kbd, .ag-cell.full kbd { color: var(--ink); }
+.ag-cell.full .ag-art { color: #fff; filter: drop-shadow(0 0 calc(var(--s) * 5) rgba(255, 255, 255, 0.75)); }
+.ag-left { display: flex; gap: calc(var(--s) * 3); align-items: center; height: 100%; font: 700 calc(var(--s) * 14) / 1 var(--sign); font-variant-numeric: tabular-nums; }
+.ag-left i { width: calc(var(--s) * 9); height: calc(var(--s) * 3); background: var(--ink); box-shadow: 0 0 0 1px var(--rim); }
+.ag-left.points { gap: calc(var(--s) * 2); }
+.ag-left.points i { width: calc(var(--s) * 4); background: var(--groove); }
+.ag-left.points i.on { background: var(--ink); }
+.ag-states { display: flex; gap: calc(var(--s) * 18); min-height: 1.2em; }
+.ag-states b { margin-left: 0.4em; font-variant-numeric: tabular-nums; }
+
+#agentaim { position: absolute; left: 50%; top: calc(50% + var(--s) * 34); transform: translateX(-50%); display: grid; justify-items: center; gap: calc(var(--s) * 9); color: var(--ink); font: 600 calc(var(--s) * 15) / 1.2 var(--text-face); text-shadow: var(--edge); }
+#agentaim .thin { width: calc(var(--s) * 90); }
+#agentaim .thin i { transform-origin: left; }
+.ag-marks { display: flex; gap: calc(var(--s) * 6); height: calc(var(--s) * 10); }
+.ag-marks:empty, .ag-uses:empty, .ag-note:empty { display: none; }
+.ag-marks i { width: calc(var(--s) * 3); height: 100%; background: var(--ink); box-shadow: 0 0 0 1px var(--rim); }
+.ag-marks i.bounce { width: calc(var(--s) * 8); height: calc(var(--s) * 8); transform: rotate(45deg); }
+.ag-uses { display: flex; gap: calc(var(--s) * 16); white-space: nowrap; }
+.ag-uses kbd { margin-right: 0.5em; padding: 0.1em 0.45em; background: var(--black); color: var(--bright); font: inherit; text-shadow: none; }
+
+/* The kill feed's abilities are taller than its guns. */
+#killfeed .how .icon:is([viewBox="0 0 28 28"]) { height: 1.15em; }
+.in-killcam :is(#agentbar, #agentaim), body.waiting :is(#agentbar, #agentaim) { visibility: hidden !important; }
+.mapping #agentaim { visibility: hidden; }
+
+/* ---- the start page: five names, one is yours ---- */
+.agents { display: grid; gap: 0.15em 0; margin: 0 0 1.6em; }
+.agents legend { padding: 0; }
+.agents label { display: grid; grid-template-columns: 5.4em 1fr; align-items: baseline; gap: 0.8em; padding: 0.18em 0; color: var(--grey); cursor: pointer; }
+.agents input { position: absolute; opacity: 0; pointer-events: none; }
+.agents b { color: var(--silver); font: 700 1.5em / 1.15 var(--sign); }
+.agents small { font-size: var(--small); }
+.agents label:hover b, .agents label:has(:checked) b { color: var(--bright); }
+.agents label:has(:checked) { color: var(--silver); }
+.agents label:has(:checked) b { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.22em; }
+.agents label:has(:focus-visible) { outline: 2px solid var(--bright); outline-offset: 3px; }
+#kit { display: grid; grid-template-columns: auto auto 1fr; gap: 0.5em 0.9em; align-items: center; margin: 0 0 1.9em; color: var(--silver); line-height: 1.4; }
+#kit kbd { min-width: 1.6em; color: var(--bright); font: 700 1.15em / 1 var(--sign); text-align: center; }
+#kit .icon { height: 1.7em; color: var(--bright); }
+#kit b { color: var(--bright); font-weight: 600; }
+
+/* ---- what the use key does here: a door's switch, an orb (doors.js) ---- */
+.use-hint { position: fixed; left: 50%; top: 58%; display: grid; grid-template-columns: auto auto; gap: 0.3em 0.6em; align-items: center; transform: translateX(-50%); color: var(--bright); font-size: var(--small); pointer-events: none; }
+.use-hint[hidden] { display: none; }
+.use-hint kbd { min-width: 1.5em; padding: 0.1em 0.35em; border: 1px solid currentColor; font: 700 1em / 1.2 var(--sign); text-align: center; }
+.use-hint i { grid-column: 1 / -1; height: 2px; background: var(--bright); transform: scaleX(0); transform-origin: left; }
+.in-killcam .use-hint, body.waiting .use-hint { visibility: hidden; }

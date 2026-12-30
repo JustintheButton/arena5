@@ -1,0 +1,302 @@
+/* The "Tactical" display (js/tacticalhud.js), on while body.tactical is set. Its own design: flat square plates, a line in
+   the colour of the role. */
+@font-face { font-family: "Saira Condensed"; font-weight: 500; src: url("../vendor/fonts/SairaCondensed-Medium.ttf"); }
+@font-face { font-family: "Saira Condensed"; font-weight: 600; src: url("../vendor/fonts/SairaCondensed-SemiBold.ttf"); }
+@font-face { font-family: "Saira Condensed"; font-weight: 700; src: url("../vendor/fonts/SairaCondensed-Bold.ttf"); }
+
+/* EVERYTHING that decides the look. --u is a pixel of a window 900 high; it grows and shrinks with the window's height
+   (and with its width where the window is narrower than 16:10). */
+body.tactical {
+  --u: min(100vh / 900, 100vw / 1440);
+  /* colours */
+  --tc-own: #f6a940;
+  --tc-enemy: #7f98ff;
+  --tc-letters: #f2f3f5;
+  --tc-dark: #0c0d0f;
+  --tc-quiet: #a4a8af;
+  --tc-plate: rgba(12, 13, 15, 0.66);
+  --tc-empty: rgba(242, 243, 245, 0.24);
+  --tc-alarm: #ff4a55;
+  /* letters */
+  --tc-font: "Saira Condensed", var(--sign);
+  --tc-small: calc(var(--u) * 14);
+  --tc-text: calc(var(--u) * 20);
+  --tc-big: calc(var(--u) * 46);
+  --tc-big-weight: 500;
+  /* shapes */
+  --tc-line: calc(var(--u) * 3);
+  --tc-corner: calc(var(--u) * 3);
+  --tc-gap: calc(var(--u) * 4);
+  --tc-edge: calc(var(--u) * 22);
+  /* timer */
+  --tc-top-y: calc(var(--u) * 12);
+  --tc-timer-w: calc(var(--u) * 92);
+  --tc-timer-h: calc(var(--u) * 44);
+  --tc-timer-size: calc(var(--u) * 28);
+  /* score plates */
+  --tc-score-w: calc(var(--u) * 196);
+  --tc-score-h: calc(var(--u) * 44);
+  --tc-score-size: calc(var(--u) * 30);
+  --tc-score-pad: calc(var(--u) * 12);
+  /* faces */
+  --tc-face: calc(var(--u) * 32);
+  --tc-face-gap: calc(var(--u) * 4);
+  /* minimap: how many times the plain display's size, and the place's name over it */
+  --tc-map-zoom: 1.5;
+  --tc-map-x: calc(var(--u) * 22);
+  --tc-map-y: calc(var(--u) * 40);
+  --tc-place-y: calc(var(--u) * 14);
+  /* health: its right edge, from the middle of the window */
+  --tc-health-x: calc(var(--u) * 150);
+  --tc-health-y: calc(var(--u) * 24);
+  --tc-health-w: calc(var(--u) * 170);
+  --tc-health-gap: calc(var(--u) * 12);
+  /* abilities */
+  --tc-kit-y: calc(var(--u) * 18);
+  --tc-cell-w: calc(var(--u) * 56);
+  --tc-cell-h: calc(var(--u) * 72);
+  --tc-cell-gap: calc(var(--u) * 4);
+  --tc-cell-icon: calc(var(--u) * 27);
+  /* what runs out (an ultimate, the dash held ready, the drone) and what touches the player: one line over the abilities */
+  --tc-runs-gap: calc(var(--u) * 12);
+  --tc-runs-h: calc(var(--u) * 26);
+  --tc-runs-size: calc(var(--u) * 17);
+  /* ammunition: its left edge, from the middle */
+  --tc-ammo-x: calc(var(--u) * 150);
+  --tc-ammo-y: calc(var(--u) * 24);
+  --tc-ammo-w: calc(var(--u) * 170);
+  --tc-ammo-gap: calc(var(--u) * 10);
+  /* weapons */
+  --tc-guns-x: calc(var(--u) * 22);
+  --tc-guns-y: calc(var(--u) * 24);
+  --tc-guns-gap: calc(var(--u) * 10);
+  --tc-gun-h: calc(var(--u) * 18);
+  /* kill feed */
+  --tc-feed-x: calc(var(--u) * 22);
+  --tc-feed-y: calc(var(--u) * 14);
+  --tc-feed-h: calc(var(--u) * 30);
+  --tc-feed-gap: calc(var(--u) * 4);
+  --tc-feed-size: calc(var(--u) * 18);
+  /* banner */
+  --tc-banner-y: calc(var(--u) * 104);
+  --tc-banner-w: calc(var(--u) * 420);
+  --tc-banner-size: calc(var(--u) * 44);
+  /* plant and defuse bar */
+  --tc-use-y: calc(var(--u) * 150);
+  --tc-use-w: calc(var(--u) * 260);
+  --tc-use-h: calc(var(--u) * 6);
+  /* what the use key does here: a door, an orb */
+  --tc-hint-y: calc(var(--u) * 96);
+  --tc-hint-h: calc(var(--u) * 34);
+  --tc-hint-size: calc(var(--u) * 18);
+  /* scoreboard */
+  --tc-board-y: calc(var(--u) * 180);
+  --tc-board-w: calc(var(--u) * 780);
+  --tc-board-row: calc(var(--u) * 40);
+  --tc-board-rounds: calc(var(--u) * 52);
+  --tc-board-plate: rgba(12, 13, 15, 0.86);
+  /* who is being watched */
+  --tc-watch-y: calc(var(--u) * 168);
+  --tc-watch-h: calc(var(--u) * 46);
+  --tc-watch-gap: calc(var(--u) * 14);
+  /* the match's end */
+  --tc-end-title: calc(var(--u) * 150);
+  --tc-end-score: calc(var(--u) * 64);
+  --tc-end-w: calc(var(--u) * 860);
+  /* combat report */
+  --tc-report-x: calc(var(--u) * 22);
+  --tc-report-y: calc(var(--u) * 210);
+  --tc-report-w: calc(var(--u) * 280);
+}
+
+.tactical :is(#scorebar, #vitals, #hands, .ag-row, #panels0, #panels1) { display: none !important; }
+#tactical { position: absolute; inset: 0; color: var(--tc-letters); font: 600 var(--tc-text) / 1 var(--tc-font); font-variant-numeric: tabular-nums; text-shadow: none; }
+#hud #tactical .icon path { stroke: none; }
+#tactical kbd { font: 600 var(--tc-small) / 1 var(--tc-font); color: var(--tc-quiet); }
+#tactical .own { --role: var(--tc-own); }
+#tactical .enemy { --role: var(--tc-enemy); }
+
+/* the score, the clock, who is alive */
+.tc-top { position: absolute; top: var(--tc-top-y); left: 50%; transform: translateX(-50%); display: flex; gap: var(--tc-gap); align-items: start; }
+.tc-team, .tc-clock { display: flex; align-items: center; background: var(--tc-plate); border-radius: var(--tc-corner); }
+.tc-team { min-width: var(--tc-score-w); height: var(--tc-score-h); gap: var(--tc-score-pad); padding: 0 var(--tc-score-pad); border-bottom: var(--tc-line) solid var(--role); }
+.tc-team.own { justify-content: flex-end; }
+.tc-score { min-width: 1.1em; font-size: var(--tc-score-size); text-align: center; }
+.tc-faces { display: flex; gap: var(--tc-face-gap); }
+.tc-face { display: grid; place-items: center; width: var(--tc-face); height: var(--tc-face); background: var(--role); color: var(--tc-dark); border-radius: 50%; transition: opacity 0.2s; }
+.tc-face .icon { height: calc(var(--tc-face) * 0.56); }
+.tc-face.dead { background: var(--tc-empty); opacity: 0.5; }
+.tc-middle { display: grid; justify-items: center; gap: calc(var(--tc-gap) * 1.25); }
+.tc-clock { justify-content: center; width: var(--tc-timer-w); height: var(--tc-timer-h); font-size: var(--tc-timer-size); }
+.tc-clock .icon { display: none; height: 0.9em; }
+.tc-clock[data-kind="planted"] { color: var(--tc-alarm); }
+.tc-clock[data-kind="planted"] .icon { display: block; }
+.tc-clock[data-kind="planted"] .tc-time { display: none; }
+.tc-clock[data-kind="hold"] { color: var(--tc-own); }
+.tc-clock.late { color: var(--tc-alarm); }
+.tc-side { font-size: var(--tc-small); letter-spacing: 0.08em; text-transform: uppercase; text-shadow: var(--edge); }
+
+/* the map and the name of the place over it */
+.tactical #minimap { top: var(--tc-map-y); left: var(--tc-map-x); width: calc(var(--u) * var(--mw) * var(--tc-map-zoom)); height: calc(var(--u) * var(--mh) * var(--tc-map-zoom)); border-radius: var(--tc-corner); }
+.tc-place { position: absolute; top: var(--tc-place-y); left: var(--tc-map-x); width: calc(var(--u) * var(--mw, 132) * var(--tc-map-zoom)); text-align: center; text-shadow: var(--edge); }
+
+/* health, abilities, ammunition */
+.tc-vitals, .tc-ammo { position: absolute; display: flex; align-items: baseline; padding-bottom: calc(var(--tc-line) * 3); text-shadow: var(--edge); }
+.tc-vitals { right: calc(50% + var(--tc-health-x)); bottom: var(--tc-health-y); width: var(--tc-health-w); gap: var(--tc-health-gap); justify-content: flex-end; }
+.tc-ammo { left: calc(50% + var(--tc-ammo-x)); bottom: var(--tc-ammo-y); width: var(--tc-ammo-w); gap: var(--tc-ammo-gap); }
+.tc-health, .tc-count { font-size: var(--tc-big); font-weight: var(--tc-big-weight); line-height: 0.86; }
+.tc-shield { display: flex; align-items: center; gap: calc(var(--tc-gap) * 1.25); }
+.tc-shield .icon { height: 0.8em; }
+.bare .tc-shield { opacity: 0.4; }
+.tc-line { position: absolute; inset: auto 0 0; height: var(--tc-line); background: var(--tc-empty); }
+.tc-line i { position: absolute; inset: 0; background: var(--tc-own); transform-origin: 100% 50%; }
+.low .tc-health { color: var(--tc-alarm); }
+.low .tc-line i { background: var(--tc-alarm); }
+.tc-whole { color: var(--tc-letters); opacity: 0.75; }
+.tc-ammo.none { visibility: hidden; }
+.tc-ammo.loading { opacity: 0.55; }
+.tc-ammo.empty .tc-count { color: var(--tc-alarm); }
+
+.tc-kit { position: absolute; left: 50%; bottom: var(--tc-kit-y); transform: translateX(-50%); display: flex; gap: var(--tc-cell-gap); }
+.tc-cell { display: grid; grid-template-rows: 1fr auto auto; place-items: center; gap: calc(var(--tc-gap) * 1.25); width: var(--tc-cell-w); height: var(--tc-cell-h); padding: calc(var(--tc-gap) * 1.5) 0; background: var(--tc-plate); border-radius: var(--tc-corner); }
+.tc-cell > .icon { height: var(--tc-cell-icon); }
+.tc-cell.spent > .icon { opacity: 0.35; }
+.tc-cell.held { background: var(--tc-letters); color: var(--tc-dark); }
+#tactical .tc-cell.held kbd { color: var(--tc-dark); }
+.tc-cell.last:not(.spent) > .icon { color: var(--tc-own); }
+.tc-marks { display: flex; gap: calc(var(--tc-gap) / 2); width: 70%; height: var(--tc-line); }
+.tc-marks i { flex: 1; background: var(--tc-empty); }
+.tc-marks .on { background: var(--tc-own); }
+.tc-wait { font-size: var(--tc-small); }
+
+/* the three weapons */
+.tc-guns { position: absolute; right: var(--tc-guns-x); bottom: var(--tc-guns-y); display: grid; justify-items: end; gap: var(--tc-guns-gap); }
+.tc-gun { display: flex; align-items: center; gap: calc(var(--tc-gap) * 2.5); opacity: 0.5; filter: drop-shadow(0 0 1px var(--tc-dark)); }
+.tc-gun.on { opacity: 1; }
+.tc-gun .icon { height: var(--tc-gun-h); }
+.tc-gun kbd { width: 0.8em; text-align: right; }
+#tactical .tc-gun kbd { color: var(--tc-letters); }
+.tc-gun .icon-knife { height: calc(var(--tc-gun-h) * 0.67); }
+
+/* the last of the health: the picture's edge */
+.tc-hurt { position: absolute; inset: 0; opacity: 0; box-shadow: inset 0 0 calc(var(--u) * 90) var(--tc-alarm); transition: opacity 0.25s; }
+.low .tc-hurt { opacity: 0.45; }
+
+/* js/hud.js's own parts: the names by role, the feed, the banner, the bars */
+.tactical[data-own="0"] .team0-name, .tactical[data-own="1"] .team1-name, .tactical[data-own="0"] #banner.team0 .mo-title, .tactical[data-own="1"] #banner.team1 .mo-title { color: var(--tc-own); text-shadow: none; }
+.tactical[data-own="0"] .team1-name, .tactical[data-own="1"] .team0-name, .tactical[data-own="0"] #banner.team1 .mo-title, .tactical[data-own="1"] #banner.team0 .mo-title { color: var(--tc-enemy); text-shadow: none; }
+.tactical #killfeed { top: var(--tc-feed-y); right: var(--tc-feed-x); gap: var(--tc-feed-gap); font: 600 var(--tc-feed-size) / 1 var(--tc-font); text-shadow: none; }
+.tactical #killfeed li { height: var(--tc-feed-h); padding: 0 calc(var(--tc-gap) * 3); background: var(--tc-plate); border-radius: var(--tc-corner); }
+.tactical #killfeed .mine { box-shadow: inset 0 calc(var(--tc-line) * -0.7) var(--tc-letters); }
+.tactical #banner { top: var(--tc-banner-y); left: 0; right: 0; width: fit-content; min-width: var(--tc-banner-w); margin-inline: auto; padding: calc(var(--tc-gap) * 2) 0; background: var(--tc-plate); border-radius: var(--tc-corner); text-shadow: none; }
+.tactical .mo-title { padding: 0 calc(var(--tc-gap) * 6); font: 700 var(--tc-banner-size) / 1.05 var(--tc-font); letter-spacing: 0.03em; text-transform: uppercase; }
+.tactical .mo-line { padding: 0 calc(var(--tc-gap) * 6); font: 600 var(--tc-text) / 1.3 var(--tc-font); }
+.tactical .plant .mo-title { color: var(--tc-alarm); }
+.tactical #progress { top: calc(50% + var(--tc-use-y)); width: var(--tc-use-w); }
+.tactical #progress .thin { height: var(--tc-use-h); }
+.tactical #progress.defuse .pg-fill { background: var(--tc-own); }
+.tactical #progress.plant .pg-fill { background: var(--tc-alarm); }
+
+#tactical.out :is(.tc-vitals, .tc-kit, .tc-ammo, .tc-guns, .tc-place, .tc-hurt) { visibility: hidden; }
+.in-killcam #tactical, .waiting #tactical { visibility: hidden; }
+
+/* ---- the scoreboard (js/tacticalpanels.js) ---- */
+.tactical .board { display: none; }
+.tc-board { position: absolute; z-index: 4; top: var(--tc-board-y); left: 50%; width: var(--tc-board-w); transform: translateX(-50%); background: var(--tc-board-plate); border-radius: var(--tc-corner); overflow: hidden; }
+.tc-row { display: grid; grid-template-columns: 2.6fr 1.1fr 0.8fr 0.8fr 1.1fr 0.9fr; align-items: center; height: var(--tc-board-row); padding: 0 calc(var(--tc-gap) * 4); }
+.tc-board.assists .tc-row { grid-template-columns: 2.6fr 1.1fr 0.8fr 0.8fr 0.8fr 1.1fr 0.9fr; }
+.tc-row > :nth-child(n + 2) { justify-self: center; }
+.tc-row .icon { height: 0.8em; }
+.tc-row:not(.tc-head) { box-shadow: inset var(--tc-line) 0 var(--role); }
+.tc-head { color: var(--tc-quiet); font-size: var(--tc-small); }
+.tc-name small { margin-left: 0.7em; color: var(--tc-quiet); font-size: var(--tc-small); }
+.tc-ultimate.ready { color: var(--tc-own); }
+.tc-row.me { background: rgba(242, 243, 245, 0.12); }
+.tc-row.dead { opacity: 0.45; }
+.tc-rounds { display: flex; align-items: center; justify-content: center; gap: calc(var(--tc-gap) * 4); height: var(--tc-board-rounds); }
+.tc-rounds b { color: var(--role); font-size: var(--tc-score-size); }
+.tc-round-list { display: flex; gap: var(--tc-gap); }
+.tc-round-list i { min-width: 1.6em; padding: 0.25em 0; border-bottom: var(--tc-line) solid var(--role); font-size: var(--tc-small); font-style: normal; text-align: center; }
+
+/* ---- the report of the round's fights, while the player is out ---- */
+.tc-report { position: absolute; top: var(--tc-report-y); right: var(--tc-report-x); width: var(--tc-report-w); display: grid; gap: var(--tc-gap); }
+.tc-report h2 { margin: 0; font: 700 var(--tc-text) / 1.2 var(--tc-font); text-shadow: var(--edge); }
+.tc-fight { display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: calc(var(--tc-gap) * 1.5) calc(var(--tc-gap) * 2); padding: calc(var(--tc-gap) * 3); background: var(--tc-plate); border-radius: var(--tc-corner); font-size: calc(var(--tc-text) * 0.85); }
+.tc-foe, .tc-how { grid-column: span 2; }
+.tc-foe { color: var(--tc-enemy); font-size: var(--tc-text); }
+.tc-fight.killer { box-shadow: inset var(--tc-line) 0 var(--tc-alarm); }
+.tc-how, .tc-with { display: flex; align-items: center; justify-content: flex-end; gap: calc(var(--tc-gap) * 1.5); }
+.tc-fight .icon { height: 0.8em; }
+.tc-hits { min-width: 3em; color: var(--tc-quiet); text-align: right; }
+
+/* ---- the crosshair as it is set (js/crosshair.js) ---- */
+.tactical #crosshair { --ch-open: calc(var(--ch-size) + 2 * var(--ch-more, 0px)); width: 0; height: 0; transform: none; } /* --ch-more: how far the shots stray */
+.tactical #crosshair::before, .tactical #crosshair::after { background: linear-gradient(var(--ch-colour), var(--ch-colour)) 0 0 / var(--bar) no-repeat, linear-gradient(var(--ch-colour), var(--ch-colour)) 100% 100% / var(--bar) no-repeat; filter: drop-shadow(0 0 var(--ch-outline) #000) drop-shadow(0 0 var(--ch-outline) #000); }
+.tactical #crosshair::before { --bar: var(--ch-width) var(--ch-length); left: calc(var(--ch-width) / -2); top: calc(var(--ch-open) / -2); width: var(--ch-width); height: var(--ch-open); }
+.tactical #crosshair::after { --bar: var(--ch-length) var(--ch-width); left: calc(var(--ch-open) / -2); top: calc(var(--ch-width) / -2); width: var(--ch-open); height: var(--ch-width); }
+.tactical #crosshair:not(.sights) i { left: calc(var(--ch-width) / -2); top: calc(var(--ch-width) / -2); width: var(--ch-width); height: var(--ch-width); background: var(--ch-colour); box-shadow: none; opacity: var(--ch-dot); }
+.tactical #crosshair.sights i { left: -2px; top: -2px; background: var(--ch-colour); }
+
+/* ---- the settings box ---- */
+.ch-settings { grid-column: 1 / -1; display: grid; gap: 6px; margin-top: 12px; }
+.ch-colours, .ch-ticks { display: flex; gap: 12px; }
+.ch-colours input { appearance: none; width: 20px; height: 20px; margin: 0; background: var(--swatch); border: 2px solid #0c0d0f; border-radius: 3px; cursor: pointer; }
+.ch-colours input:checked { outline: 2px solid #f2f3f5; }
+.ch-row { display: grid; grid-template-columns: 5.4em 1fr 1.6em; align-items: center; gap: 10px; }
+.ch-row output { text-align: right; font-variant-numeric: tabular-nums; }
+.ch-tick { display: flex; align-items: center; gap: 7px; }
+.tactical .play-settings { font-family: var(--tc-font); font-weight: 500; font-size: 17px; border-top: 3px solid var(--tc-own); max-height: calc(100vh - 80px); overflow-y: auto; }
+
+/* ---- what the use key does here (js/doors.js), and what it would plant or defuse ---- */
+.tactical .use-hint { top: calc(50% + var(--tc-hint-y)); min-height: var(--tc-hint-h); padding: 0 calc(var(--tc-gap) * 3); gap: 0 calc(var(--tc-gap) * 2); background: var(--tc-plate); border-radius: var(--tc-corner); color: var(--tc-letters); font: 600 var(--tc-hint-size) / 1 var(--tc-font); overflow: hidden; }
+.tactical .use-hint kbd { border: 0; background: var(--tc-letters); color: var(--tc-dark); font: 700 1em / 1.25 var(--tc-font); }
+.tactical .use-hint i { height: var(--tc-line); margin: 0 calc(var(--tc-gap) * -3); align-self: end; background: var(--tc-own); }
+.tactical :is(#prompt, #need) { font: 600 var(--tc-hint-size) / 1.2 var(--tc-font); }
+.tactical :is(#prompt, #need) kbd { background: var(--tc-letters); color: var(--tc-dark); }
+
+/* ---- one line over the abilities: Hunter's Fury, Run it Back, the dash window, slowed, seen (js/agentbar.js), the drone (js/doors.js) ---- */
+.tactical #agentbar, .tactical .use-hint.runs { top: auto; bottom: calc(var(--tc-kit-y) + var(--tc-cell-h) + var(--tc-runs-gap)); }
+.tactical .ag-states { gap: var(--tc-gap); min-height: 0; font: 600 var(--tc-runs-size) / 1 var(--tc-font); }
+.tactical .ag-states span { display: flex; align-items: center; height: var(--tc-runs-h); padding: 0 calc(var(--tc-gap) * 3); background: var(--tc-plate); border-radius: var(--tc-corner); text-shadow: none; }
+.tactical .use-hint.runs { min-height: var(--tc-runs-h); font-size: var(--tc-runs-size); white-space: nowrap; }
+.tactical:has(.use-hint.runs:not([hidden])) #agentbar { bottom: calc(var(--tc-kit-y) + var(--tc-cell-h) + var(--tc-runs-gap) + var(--tc-runs-h) + var(--tc-gap)); } /* with the drone's line up, the others stand over it */
+
+/* ---- the settings box: every row keeps inside it ---- */
+.play-settings { grid-template-columns: minmax(0, 1fr) auto; }
+.play-settings-choice { flex-wrap: wrap; row-gap: 4px; }
+.play-settings-choice.agents-choice legend { float: none; width: 100%; margin: 0 0 2px; }
+.tactical .play-settings { width: 330px; }
+
+/* ---- a team-mate's eyes: name, agent, health, abilities ---- */
+.tc-watch { position: absolute; left: 50%; bottom: var(--tc-watch-y); transform: translateX(-50%); display: flex; align-items: center; gap: var(--tc-watch-gap); height: var(--tc-watch-h); padding: 0 var(--tc-watch-gap); background: var(--tc-plate); border-bottom: var(--tc-line) solid var(--tc-own); border-radius: var(--tc-corner); white-space: nowrap; }
+.tc-watch-face { display: grid; place-items: center; width: calc(var(--tc-watch-h) * 0.68); height: calc(var(--tc-watch-h) * 0.68); border-radius: 50%; background: var(--tc-own); color: var(--tc-dark); }
+.tc-watch-face .icon { height: calc(var(--tc-watch-h) * 0.38); }
+.tc-watch-name small { margin-left: 0.6em; color: var(--tc-quiet); font-size: var(--tc-small); }
+.tc-watch-health.few { color: var(--tc-alarm); }
+.tc-watch-turn { color: var(--tc-quiet); font-size: var(--tc-small); }
+.tc-watch-kit { display: flex; gap: calc(var(--tc-gap) * 2); }
+.tc-watch-kit .icon { height: calc(var(--tc-watch-h) * 0.4); }
+.tc-watch-kit .spent { opacity: 0.35; }
+.tactical .play-out { display: none; } /* the plate says it */
+
+/* ---- the match's end ---- */
+.tactical:has(.match-over) #hud { visibility: hidden; }
+.tactical .match-over.with-table { align-items: center; justify-content: center; gap: calc(var(--u) * 14); padding: calc(var(--u) * 30); background: rgba(12, 13, 15, 0.9); color: var(--tc-letters); font-family: var(--tc-font); }
+.tactical .match-over.with-table h1 { margin: 0; color: var(--tc-own); font: 700 var(--tc-end-title) / 0.9 var(--tc-font); letter-spacing: 0.01em; text-transform: uppercase; }
+.tactical .match-over.with-table.lost h1 { color: var(--tc-enemy); }
+.tactical .mv-final { display: flex; gap: 0.35em; margin: 0; font: 700 var(--tc-end-score) / 1 var(--tc-font); font-variant-numeric: tabular-nums; }
+.tactical .mv-final .own { color: var(--tc-own); }
+.tactical .mv-final .enemy { color: var(--tc-enemy); }
+.tactical .match-over .tc-board { position: static; width: min(100%, var(--tc-end-w)); transform: none; font: 600 var(--tc-text) / 1 var(--tc-font); font-variant-numeric: tabular-nums; }
+.tc-board .own { --role: var(--tc-own); }
+.tc-board .enemy { --role: var(--tc-enemy); }
+.tc-board.end .tc-row > :nth-last-child(-n + 2) { display: none; } /* a weapon and armour mean nothing any more */
+.tc-board.end .tc-row { grid-template-columns: 2.6fr 1.1fr 0.8fr 0.8fr; }
+.tc-board.end.assists .tc-row { grid-template-columns: 2.6fr 1.1fr 0.8fr 0.8fr 0.8fr; }
+.tactical .match-over.with-table .match-over-again { margin-top: calc(var(--u) * 10); background: var(--tc-letters); color: var(--tc-dark); font: 700 var(--tc-text) / 1.3 var(--tc-font); border-radius: var(--tc-corner); }
+.tactical .match-over.with-table .match-over-home { margin: 0; }
+
+/* ---- on the all white map: a firmer outline round what is white itself; who took the crosshair's outline off has none here either ---- */
+.tactical.map-white #crosshair::before, .tactical.map-white #crosshair::after { filter: drop-shadow(0 0 var(--ch-outline) #000) drop-shadow(0 0 var(--ch-outline) #000) drop-shadow(0 0 var(--ch-outline) #000) drop-shadow(0 0 var(--ch-outline) #000); }
+.tactical.map-white #crosshair:not(.sights) i { filter: drop-shadow(0 0 var(--ch-outline) #000) drop-shadow(0 0 var(--ch-outline) #000); }
+.tactical.map-white #tactical svg { filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.75)) drop-shadow(0 0 1px rgb(0 0 0 / 0.55)); }

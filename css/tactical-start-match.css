@@ -1,0 +1,7 @@
+/* The start page in the colours of the matched display (css/tactical-match.css): square plates, teal for the choice, red for the button. */
+body.tactical-start { --ts-own: #66cdb0; --ts-plate: rgba(15, 25, 35, 0.78); --ts-corner: 0px; --ts-line: 3px; }
+.tactical-start .agent-emblem { border-radius: 0; clip-path: polygon(0 0, 100% 0, 100% 78%, 78% 100%, 0 100%); }
+.tactical-start .agents b, .tactical-start #kit-title b, .tactical-start h1 { text-transform: uppercase; letter-spacing: 0.02em; }
+.tactical-start .agents label:has(:checked) { background: linear-gradient(90deg, rgba(102, 205, 176, 0.3), rgba(102, 205, 176, 0.06)); }
+.tactical-start #play { background: #ff4655; color: #fff; text-transform: uppercase; letter-spacing: 0.06em; }
+.tactical-start #play:hover:not(:disabled) { background: #ff6b77; }

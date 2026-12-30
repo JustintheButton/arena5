@@ -1,0 +1,167 @@
+/* Sizes, places and colours after the measured pictures (REFERENCE.md). Loaded after tactical.css. */
+body.tactical {
+  --tc-own: #66cdb0;
+  --tc-enemy: #ec5d5a;
+  --tc-letters: #ffffff;
+  --tc-quiet: #c9ccd0;
+  --tc-plate: rgba(40, 44, 48, 0.55);
+  --tc-empty: rgba(200, 200, 206, 0.45);
+  --tc-alarm: #ff4655;
+  --tc-big: calc(var(--u) * 40);
+  --tc-corner: 0px;
+  --tc-top-y: calc(var(--u) * 14);
+  --tc-timer-w: calc(var(--u) * 150);
+  --tc-timer-size: calc(var(--u) * 31);
+  --tc-score-w: calc(var(--u) * 385);
+  --tc-score-size: calc(var(--u) * 28);
+  --tc-face: calc(var(--u) * 40);
+  --tc-face-gap: calc(var(--u) * 15);
+  --tc-place-y: calc(var(--u) * 14);
+  --tc-map-x: calc(var(--u) * 10);
+  --tc-map-y: calc(var(--u) * 36);
+  --tc-health-x: calc(var(--u) * 263);
+  --tc-health-y: calc(var(--u) * 20);
+  --tc-ammo-x: calc(var(--u) * 292);
+  --tc-ammo-y: calc(var(--u) * 20);
+  --tc-kit-y: calc(var(--u) * 4);
+  --tc-cell-w: calc(var(--u) * 75);
+  --tc-cell-h: calc(var(--u) * 84);
+  --tc-cell-gap: calc(var(--u) * 20);
+  --tc-cell-icon: calc(var(--u) * 40);
+  --tc-guns-x: calc(var(--u) * 20);
+  --tc-guns-y: calc(var(--u) * 150);
+  --tc-guns-gap: calc(var(--u) * 34);
+  --tc-gun-h: calc(var(--u) * 24);
+  --tc-feed-x: calc(var(--u) * 18);
+  --tc-feed-y: calc(var(--u) * 82);
+  --tc-feed-h: calc(var(--u) * 28);
+  --tc-feed-gap: calc(var(--u) * 4);
+  --tc-feed-size: calc(var(--u) * 16);
+  --tc-banner-y: calc(var(--u) * 110);
+  --tc-banner-w: calc(var(--u) * 262);
+  --tc-banner-size: calc(var(--u) * 58);
+}
+
+/* the team bars: the scene shows through, the outer end is pointed, a health strip under each face */
+.tc-team { border-bottom: 0; border-radius: 0; height: calc(var(--u) * 30); margin-top: calc(var(--u) * 12); overflow: visible; }
+.tc-team.own { background: linear-gradient(90deg, rgba(76, 178, 150, 0.62) 0 86%, rgba(150, 156, 160, 0.55) 86%); clip-path: polygon(0 50%, 3% -40%, 100% -40%, 96% 160%, 3% 160%); }
+.tc-team.enemy { background: linear-gradient(270deg, rgba(216, 66, 70, 0.62) 0 86%, rgba(150, 156, 160, 0.55) 86%); clip-path: polygon(0 -40%, 97% -40%, 100% 50%, 97% 160%, 4% 160%); }
+.tc-face { position: relative; border-radius: 0; background: rgba(12, 14, 16, 0.35); color: #fff; }
+.tc-face::after { content: ""; position: absolute; left: 8%; right: 8%; bottom: calc(var(--u) * -5); height: calc(var(--u) * 4); background: #fff; }
+.tc-team.enemy .tc-face::after { background: rgba(200, 200, 206, 0.55); }
+.tc-face.dead { background: none; opacity: 0.25; }
+.tc-face.dead::after { display: none; }
+.tc-clock { background: rgba(150, 156, 160, 0.4); clip-path: polygon(0 0, 100% 0, 84% 78%, 56% 78%, 50% 100%, 44% 78%, 16% 78%); height: calc(var(--u) * 54); align-items: flex-start; padding-top: calc(var(--u) * 8); box-sizing: border-box; }
+.tc-clock[data-kind="hold"] { color: #fff; }
+.tc-clock[data-kind="planted"] .icon { height: calc(var(--u) * 36); color: #ff1e2b; }
+
+/* the map: in a thin ring, no plate */
+.tactical #minimap { --long: calc(var(--u) * 2.62); left: calc(var(--u) * 203 - var(--long) * var(--mw) / 2); top: calc(var(--u) * 229 - var(--long) * var(--mh) / 2); width: calc(var(--long) * var(--mw)); height: calc(var(--long) * var(--mh)); border-radius: 0; }
+#tactical::before { content: ""; position: absolute; left: calc(var(--u) * 10); top: calc(var(--u) * 36); width: calc(var(--u) * 386); height: calc(var(--u) * 386); border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.35); background: rgba(20, 22, 24, 0.12); }
+.tc-place { left: calc(var(--u) * 10); width: calc(var(--u) * 386); font-size: calc(var(--u) * 17); }
+
+/* health, abilities, ammunition: no plates; a line runs along the foot and steps up beside the abilities */
+.tc-vitals { flex-direction: row; width: auto; padding-bottom: calc(var(--u) * 8); }
+.tc-shield { position: relative; display: grid; place-items: center; width: calc(var(--u) * 28); height: calc(var(--u) * 32); font-size: calc(var(--u) * 15); }
+.tc-shield .icon { display: none; }
+.tc-shield::before { content: ""; position: absolute; inset: 0; background: rgba(255, 255, 255, 0.85); clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%, 50% 0, 50% 6%, 7% 28%, 7% 72%, 50% 94%, 93% 72%, 93% 28%, 50% 6%); }
+.tc-vitals, .tc-ammo { align-items: center; }
+.tc-line { height: 1px; background: rgba(255, 255, 255, 0.6); }
+.tc-line i { height: calc(var(--u) * 2); inset: auto 0 0; background: #fff; }
+.tc-cell { background: none; gap: calc(var(--u) * 6); padding: 0; grid-template-rows: 1fr auto auto; }
+.tc-cell .icon { filter: drop-shadow(0 0 calc(var(--u) * 2) rgba(0, 0, 0, 0.6)); }
+.tc-cell.last:not(.spent) > .icon { color: #fff; }
+.tc-cell.held { background: linear-gradient(0deg, rgba(90, 240, 187, 0.35), transparent 80%); color: #fff; }
+#tactical .tc-cell.held kbd { color: #fff; }
+.tc-marks { width: 100%; height: calc(var(--u) * 7); gap: calc(var(--u) * 2); clip-path: polygon(0 0, 100% 0, 90% 100%, 10% 100%); }
+.tc-marks .on { background: #5af0bb; }
+.tc-cell.last .tc-marks { clip-path: none; height: calc(var(--u) * 5); }
+.tc-cell.last .tc-marks i { transform: rotate(45deg); flex: 0 0 calc(var(--u) * 5); }
+.tc-cell.last .tc-marks { justify-content: space-between; }
+#tactical kbd { color: #fff; font-size: calc(var(--u) * 12); }
+
+/* the feed: the killer's half in the killer's colour, the victim's in the victim's, a slanted join */
+.tactical #killfeed li { background: none; padding: 0; gap: 0; color: #fff; }
+.tactical #killfeed li > * { display: flex; align-items: center; height: 100%; padding: 0 calc(var(--u) * 12); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
+.tactical #killfeed li .read { display: none; }
+.tactical[data-own="0"] #killfeed .team0-name, .tactical[data-own="1"] #killfeed .team1-name { background: #6fc3ab; color: #fff; }
+.tactical[data-own="0"] #killfeed .team1-name, .tactical[data-own="1"] #killfeed .team0-name { background: #ec5d5a; color: #fff; }
+.tactical #killfeed li:has(.team0-name:first-child) .how { background: #6fc3ab; }
+.tactical #killfeed li:has(.team1-name:first-child) .how { background: #ec5d5a; }
+.tactical[data-own="1"] #killfeed li:has(.team0-name:first-child) .how { background: #ec5d5a; }
+.tactical[data-own="1"] #killfeed li:has(.team1-name:first-child) .how { background: #6fc3ab; }
+.tactical #killfeed .how { clip-path: polygon(0 0, 100% 0, calc(100% - var(--u) * 9) 100%, 0 100%); padding-right: calc(var(--u) * 18) !important; }
+.tactical #killfeed .how + span { margin-left: calc(var(--u) * -9); padding-left: calc(var(--u) * 18) !important; clip-path: polygon(calc(var(--u) * 9) 0, 100% 0, 100% 100%, 0 100%); }
+.tactical #killfeed .mine { box-shadow: 0 0 0 calc(var(--u) * 2) #e5ebb0; }
+
+/* the round's box */
+.tactical #banner { border-top: 1px solid rgba(255, 255, 255, 0.7); border-bottom: 1px solid rgba(255, 255, 255, 0.7); background: rgba(150, 150, 150, 0.35); padding: calc(var(--u) * 20) 0; }
+
+.tc-side { display: none; }
+.tc-whole { font-size: calc(var(--u) * 17); opacity: 1; }
+.tactical .mo-title { letter-spacing: 0; }
+
+/* the thin lines round the clock, and the planted sign: a red triangle on its point with a six-sided eye */
+.tc-top::before { content: ""; position: absolute; left: 50%; top: calc(var(--u) * -4); width: calc(var(--u) * 954); height: calc(var(--u) * 104); transform: translateX(-50%); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 954 104'%3E%3Cg fill='none' stroke='%23fff' stroke-opacity='.75' stroke-width='1.3'%3E%3Cpath d='M4 2H374l14 5 72 72'/%3E%3Cpath d='M950 2H580l-14 5-72 72'/%3E%3Cpath d='M440 71l22 12h30l22-12M462 83l15 9 15-9M477 92v10'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat; pointer-events: none; }
+.tc-clock { background: none; clip-path: none; }
+.tc-clock[data-kind="planted"] .icon { display: none; }
+.tc-clock[data-kind="planted"]::before { content: ""; width: calc(var(--u) * 62); height: calc(var(--u) * 58); margin-top: calc(var(--u) * -6); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 62 58'%3E%3Cpath d='M4 2h54l3 8-22 40-8 7-8-7L1 10z' fill='%23e8121b'/%3E%3Cpath d='M31 11l11 6v12l-11 6-11-6V17z' fill='none' stroke='%234a0508' stroke-width='3'/%3E%3Cpath d='M31 18l5 3v5l-5 3-5-3v-5z' fill='none' stroke='%234a0508' stroke-width='2.4'/%3E%3Cpath d='M9 8l6 0-3 5zM53 8l-6 0 3 5zM31 41l3 5h-6z' fill='%234a0508'/%3E%3C/svg%3E") center / contain no-repeat; animation: tc-beat 1s ease-out infinite; }
+@keyframes tc-beat { 0% { filter: brightness(1.35); } 60%, 100% { filter: none; } }
+.tactical #killfeed .icon path { stroke: none; }
+.tactical #killfeed .icon { height: calc(var(--u) * 17); filter: none; }
+.tactical #killfeed li > :is(.team0-name, .team1-name) { padding: 0 calc(var(--u) * 14); }
+.tactical #killfeed .how { margin-left: -1px; }
+
+/* the line that runs along the foot and steps up to the abilities, left and right */
+#tactical::after { content: ""; position: absolute; left: 50%; bottom: calc(var(--u) * 16); width: calc(var(--u) * 712); height: calc(var(--u) * 50); transform: translateX(-50%); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 712 50'%3E%3Cg fill='none' stroke='%23fff' stroke-opacity='.7' stroke-width='1.2'%3E%3Cpath d='M0 48H90l38-38 32 0M560 10h32l38 38h82M262 10h10M356 10h10M450 10h10'/%3E%3Cpath d='M112 24l22-20 22 0M556 4h22l22 20' stroke-opacity='.35'/%3E%3C/g%3E%3C/svg%3E") center / 100% 100% no-repeat; pointer-events: none; }
+#tactical.out::after { visibility: hidden; }
+.tc-vitals .tc-line { display: none; }
+
+/* the scoreboard */
+body.tactical {
+  --tc-board-y: calc(var(--u) * 256);
+  --tc-board-w: calc(var(--u) * 652);
+  --tc-board-row: calc(var(--u) * 28.5);
+  --tc-board-rounds: calc(var(--u) * 50);
+  --tc-board-plate: rgba(28, 26, 28, 0.82);
+  --tc-report-x: calc(var(--u) * 18);
+  --tc-report-y: calc(var(--u) * 226);
+  --tc-report-w: calc(var(--u) * 312);
+}
+.tc-board { font-size: calc(var(--u) * 17); border-top: 1px solid rgba(255, 255, 255, 0.35); border-bottom: 1px solid rgba(255, 255, 255, 0.35); overflow: visible; }
+.tc-board .tc-row:not(.tc-head) { box-shadow: none; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.tc-board .tc-row.own { background: rgba(62, 132, 118, 0.72); }
+.tc-board .tc-row.enemy { background: rgba(120, 54, 54, 0.72); }
+.tc-board .tc-row.dead { opacity: 1; color: rgba(255, 255, 255, 0.55); }
+.tc-board .tc-row.own.dead { background: rgba(43, 64, 65, 0.8); }
+.tc-board .tc-row.enemy.dead { background: rgba(56, 42, 45, 0.8); }
+.tc-board .tc-row.me { box-shadow: inset 0 0 0 1px #e5ebb0; }
+.tc-head { height: calc(var(--u) * 25); color: #fff; text-transform: uppercase; letter-spacing: 0.04em; }
+.tc-name small { color: rgba(255, 255, 255, 0.6); font-size: calc(var(--u) * 13); }
+.tc-ultimate { text-transform: uppercase; }
+.tc-ultimate.ready { color: #fff; }
+.tc-rounds b { font-size: calc(var(--u) * 22); }
+.tc-rounds { justify-content: flex-start; padding: 0 calc(var(--u) * 16); }
+.tc-rounds b.enemy { order: 2; }
+.tc-round-list { order: 3; margin-left: calc(var(--u) * 14); }
+.tc-round-list i { min-width: calc(var(--u) * 17); padding: 0; border-bottom: 0; font-size: 0; }
+.tc-round-list i::before { content: ""; display: block; width: calc(var(--u) * 11); height: calc(var(--u) * 11); margin: auto; background: linear-gradient(45deg, transparent 42%, var(--role) 42% 58%, transparent 58%), linear-gradient(-45deg, transparent 42%, var(--role) 42% 58%, transparent 58%); box-shadow: 0 0 0 1px var(--role); opacity: 0.9; }
+.tc-round-list i.own::before { transform: translateY(calc(var(--u) * -9)); }
+.tc-round-list i.enemy::before { transform: translateY(calc(var(--u) * 9)); }
+
+/* the report after a death */
+.tc-report { gap: 0; background: rgba(16, 16, 19, 0.74); }
+.tc-report h2 { padding: calc(var(--u) * 9) 0; text-align: center; text-transform: uppercase; letter-spacing: 0.06em; font-size: 0; }
+.tc-report h2::before { content: "Combat report"; font-size: calc(var(--u) * 21); }
+.tc-fight { background: none; border-top: 1px solid rgba(255, 255, 255, 0.45); padding: calc(var(--u) * 9) calc(var(--u) * 12); }
+.tc-fight.killer { box-shadow: none; background: linear-gradient(90deg, rgba(236, 93, 90, 0.4), rgba(236, 93, 90, 0.08)); }
+.tc-foe { color: #fff; }
+.tc-fight.killer .tc-how { color: #ff6b68; text-transform: uppercase; font-size: calc(var(--u) * 14); }
+.tc-damage { font-size: calc(var(--u) * 22); }
+
+/* what the use key does */
+.tactical .use-hint { background: rgba(28, 30, 32, 0.6); }
+.tc-rounds { display: grid; grid-template: 1fr 1fr / auto 1fr; justify-content: start; align-items: center; justify-items: start; gap: 0 calc(var(--u) * 14); }
+.tc-rounds b.own { grid-area: 1 / 1; }
+.tc-rounds b.enemy { grid-area: 2 / 1; }
+.tc-round-list { grid-area: 1 / 2 / 3 / 3; margin: 0; }
