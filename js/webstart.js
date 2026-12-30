@@ -10,15 +10,17 @@ import { keySettings } from "./keysettings.js";
 import { showHowTo } from "./howto.js";
 import { degreesOf, keepDegrees, loadDegrees, NUMBER, numberField, numberOf } from "./sensitivity.js";
 import { MAPS, fileList } from "./webfiles.js";
-import { AGENT_IDS } from "./webfeed.js";
+import { AGENT_IDS, PLAIN } from "./webfeed.js";
 import { choices, deletedWords, keepChoices, missing, playerNumber } from "./friendsapi.js";
 import { collectAt, tell } from "./webcollect.js";
 
 const $ = (id) => document.getElementById(id);
 const KIND = "5v5";
 const GAMES = { "5v5": { rounds: 7, half: 6, lead: 2, agents: AGENT_IDS, sights: true, guns: true, shots_through: true } }; // python/arena/web.py FORMATS and its game's file
+const plain = new URLSearchParams(window.location.search).get("kit") === PLAIN; // ?kit=plain: one smoke, one flash, no agent to choose
+const game = plain ? { ...GAMES[KIND], agents: [] } : GAMES[KIND];
 const storage = safeStorage(() => window.localStorage);
-const binds = new KeyBinds(storage, true);
+const binds = new KeyBinds(storage, !plain);
 useBinds(binds);
 toneOf(window.location.search, storage);
 const form = $("start");
@@ -50,6 +52,10 @@ function showAgents() {
 }
 
 function showKit() {
+  if (plain) {
+    $("kit-title").replaceChildren(words("b", "Plain kit"), words("small", "One smoke, one flash, no ultimate"));
+    return;
+  }
   const k = AGENT_IDS.indexOf(form.elements.agent.value);
   keepChoices(storage, { agent: AGENT_IDS[k] });
   $("kit-title").replaceChildren(emblem(k), words("b", AGENT_NAMES[k]), words("small", AGENT_LINES[k]));
@@ -65,10 +71,13 @@ $("map").textContent = map[0].toUpperCase() + map.slice(1);
 form.append(lookRow(lookOf(window.location.search, storage), (look) => keepLook(storage, look), "looks"));
 form.append($("record")); // the question about recording stands last
 $("sens").append(numberField(NUMBER, numberOf(loadDegrees(storage)), (v) => keepDegrees(storage, degreesOf(v))));
-showAgents();
-showHowTo($("rules"), GAMES[KIND]);
+if (plain) {
+  $("agents").hidden = true;
+  showKit();
+} else showAgents();
+showHowTo($("rules"), game);
 $("how").append(keySettings(binds, () => {
-  showHowTo($("rules"), GAMES[KIND]);
+  showHowTo($("rules"), game);
   showKit();
 }, { fold: true }));
 
@@ -104,7 +113,7 @@ form.addEventListener("submit", (e) => {
   }
   keepChoices(storage, { device: form.elements.device.value });
   document.body.classList.add("leaving");
-  setTimeout(() => window.location.assign(`play.html?web=${KIND}&map=${map}&agent=${form.elements.agent.value}&agents=1&play=0&friends=1`), 180);
+  setTimeout(() => window.location.assign(`play.html?web=${KIND}&map=${map}${plain ? `&agent=${PLAIN}` : `&agent=${form.elements.agent.value}&agents=1`}&play=0&friends=1`), 180);
 });
 window.addEventListener("pageshow", () => document.body.classList.remove("leaving"));
 

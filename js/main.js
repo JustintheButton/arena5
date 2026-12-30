@@ -493,7 +493,7 @@ function begin(h) {
   agentSounds = agents ? new AgentSounds(h) : null;
   droneEye = null;
   const choice = document.querySelector(".agents-choice");
-  if (choice) choice.hidden = agents === null;
+  if (choice) choice.hidden = agents === null || params.get("agents") !== "1"; // the plain kit (webfeed.js PLAIN) stays plain
   for (const [row, on] of [[".look-choice", hasLooks(h.map)], [".tone-choice", !hasLooks(h.map)]]) {
     const line = document.querySelector(row);
     if (line) line.hidden = !on;

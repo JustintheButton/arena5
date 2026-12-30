@@ -6,13 +6,16 @@ import { AGENT_NAMES } from "./agents.js";
 /** The agents by the names the game knows them by (python/arena/server/match.py AGENTS). */
 export const AGENT_IDS = AGENT_NAMES.map((name) => name.toLowerCase());
 
+/** No agent: the smoke and the flash the bots have, and no ultimate (python/arena/server/match.py PLAIN). */
+export const PLAIN = "plain";
+
 /** What a match page's address asks for: {kind, map, agent}, or null when it is not one of these. */
 export function webGameOf(params) {
   const kind = params.get("web");
   if (!Object.hasOwn(MAPS, kind ?? "")) return null;
   const map = params.get("map");
   const agent = params.get("agent");
-  return { kind, map: MAPS[kind].includes(map) ? map : MAPS[kind][0], agent: AGENT_IDS.includes(agent) ? agent : AGENT_IDS[0] };
+  return { kind, map: MAPS[kind].includes(map) ? map : MAPS[kind][0], agent: agent === PLAIN || AGENT_IDS.includes(agent) ? agent : AGENT_IDS[0] };
 }
 
 /**
