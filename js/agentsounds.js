@@ -1,5 +1,5 @@
 // The five agents' abilities, heard: what sounds in a frame and where (AgentSounds, pure), how loud it is for a listener
-// (agentSoundParams, pure), and how js/audio.js makes each sound (AGENT_VOICES: synthesis, no files).
+// (agentSoundParams, pure), and how far each carries (AGENT_VOICES). The sounds themselves are recordings: js/audiomath.js RECORDINGS.
 //
 // Only what the frames say is heard: a row of frame.agents.players that changed (core/include/arena/agents.h,
 // write_agent_slots), a thing of frame.agents.things that is new, changed or is gone (write_agent_things). Everything stays under a
@@ -55,7 +55,7 @@ const DRIFT = 2.1; // m/s: how fast Jett sinks on her wind (agents.h DRIFT_FALL)
 const ICE_RUN = 2.1; // m/s on a Slow Orb's ground from which the ice is heard: a run there is 2.7, a walk 1.6
 /** The names of hello.agents.things this file listens for; a hello that lacks one leaves it silent. */
 const THINGS = ["cloud_shot", "jett_cloud", "dark_cloud", "shock_bolt", "recon_bolt", "drone", "paranoia", "ice", "slow_shot", "slow_field", "fireball",
-  "fire_field", "curveball", "shade", "beacon", "blast", "flashed", "flame", "door", "orb"];
+  "fire_field", "curveball", "shade", "beacon", "blast", "flashed", "flame", "door", "orb", "glass"];
 
 const place = (row) => [row[3], row[4], row[5]];
 
@@ -279,6 +279,7 @@ export class AgentSounds {
       if (now.has(key)) continue;
       if (was[TYPE] === type.ice) ice ??= place(was);
       else if (was[TYPE] === type.door) out.push({ kind: "doorbreak", source: -1, pos: place(was) });
+      else if (was[TYPE] === type.glass) out.push({ kind: "glassbreak", source: -1, pos: place(was) });
       else if (was[TYPE] === type.orb && was[TIED_TO] >= 0) out.push({ kind: "orbtaken", source: -1, pos: place(was) });
       else if (was[TYPE] === type.drone) out.push({ kind: "droneend", source: -1, pos: place(was) });
       else if (was[TYPE] === type.recon_bolt && was[STATE] < 0) { // the last pulse takes it along
@@ -306,267 +307,78 @@ export class AgentSounds {
   }
 }
 
-// ---- how each is made ----
+// ---- how far each is heard ----
 //
-// `play(k, params)` builds one sound from audio.js's own pieces (k: {t, dest, start, thump, noiseBurst, click, ringing, note, air}),
-// `seconds` long. `level` makes them all equally loud at a gain of 1 (the loudest 50 ms about 0.15; a gunshot's recording as it is
-// played: 0.18), so the gains can be compared: `own` for the player in whose hands it is; `near` and `range` beside it and how far it
-// carries, in metres (near 0: nobody else hears it); `least`: the whole map hears it, at least this loud; `wet`: its share in the room.
+// The recordings are all equally loud at a gain of 1 (RECORDINGS' levels: the loudest 50 ms about 0.15, what carries far a little
+// less; a gunshot's: 0.18), so the gains can be compared: `own` for the player in whose hands it is; `near` and `range` beside it and
+// how far it carries, in metres (near 0: nobody else hears it); `least`: the whole map hears it, at least this loud; `wet`: its share
+// in the room. `seconds`: how long it lasts; `like`: it has the recordings of another; `loop`: it goes on (AgentLoops ends it).
 export const AGENT_VOICES = {
   // ---- the map's doors and orbs ----
-  doormove: { seconds: 3.1, level: 1.2, own: 0.45, near: 0.7, range: 45, wet: 0.08, play(k) { // two warning tones, then plates that run down their rails
-    for (const at of [0, 0.22]) k.at(at).note({ type: "square", freq: 740, peak: 0.14, attack: 0.005, decay: 0.16 });
-    for (let i = 0; i < 9; i++) { k.at(0.35 + 0.28 * i).thump(105, 60, 0.4, 0.13); k.at(0.35 + 0.28 * i).click(900, 0.35, 0.03); }
-    k.at(0.3).air({ freq: 240, to: 190, q: 1.4, peak: 0.6, attack: 0.3, decay: 2.3 });
-  } },
-  doorstop: { seconds: 0.6, level: 1.5, own: 0.5, near: 0.8, range: 45, wet: 0.1, play(k) {
-    k.thump(85, 38, 1, 0.32);
-    k.ringing(310, 0.3, 0.35);
-    k.click(1200, 0.7, 0.04);
-  } },
-  doorbreak: { seconds: 0.9, level: 1.5, own: 0.5, near: 0.85, range: 50, wet: 0.1, play(k) {
-    k.thump(120, 36, 1, 0.35);
-    for (const [at, f] of [[0, 520], [0.05, 830], [0.11, 410], [0.2, 640]]) k.at(at).ringing(f, 0.28, 0.3);
-    k.air({ type: "highpass", freq: 1400, to: 700, peak: 0.6, attack: 0.004, decay: 0.45 });
-  } },
-  orbtake: { seconds: 2.0, level: 0.7, own: 0.35, near: 0.5, range: 25, play(k) { // it winds up for as long as it takes
-    k.note({ freq: 220, to: 660, peak: 0.3, attack: 1.7, decay: 0.25 });
-    k.air({ freq: 500, to: 2400, q: 3, peak: 0.4, attack: 1.6, decay: 0.3 });
-  } },
-  orbtaken: { seconds: 0.9, level: 0.9, own: 0.4, near: 0.55, range: 25, play(k) {
-    for (const [at, f] of [[0, 784], [0.07, 1175], [0.14, 1568]]) k.at(at).note({ freq: f, peak: 0.3, attack: 0.004, decay: 0.5 });
-  } },
+  doormove: { seconds: 3.1, own: 0.45, near: 0.7, range: 45, wet: 0.08 }, // a shutter of heavy plates that runs along its rails
+  doorstop: { seconds: 0.6, own: 0.5, near: 0.8, range: 45, wet: 0.1 },
+  doorbreak: { seconds: 0.9, own: 0.5, near: 0.85, range: 50, wet: 0.1 },
+  glassbreak: { seconds: 1.12, own: 0.5, near: 0.85, range: 45, wet: 0.12 }, // a window's pane bursts
+  orbtake: { seconds: 2.0, own: 0.35, near: 0.5, range: 25 }, // it winds up for as long as it takes
+  orbtaken: { seconds: 0.9, own: 0.4, near: 0.55, range: 25 },
   // ---- Jett: moving air ----
-  cloudthrow: { seconds: 0.3, level: 1.4, own: 0.3, near: 0.45, range: 15, play(k) {
-    k.air({ freq: 700, to: 1900, q: 1.1, peak: 0.8, attack: 0.05, decay: 0.2 });
-  } },
-  cloudland: { seconds: 0.8, level: 1.1, own: 0.35, near: 0.55, range: 22, play(k) { // a soft burst that spreads
-    k.air({ type: "lowpass", freq: 1500, to: 260, peak: 1, attack: 0.04, decay: 0.7 });
-    k.air({ freq: 2600, to: 900, q: 0.8, peak: 0.25, attack: 0.02, decay: 0.35 });
-  } },
-  updraft: { seconds: 0.75, level: 0.93, own: 0.36, near: 0.6, range: 22, play(k) { // from below upwards
-    k.air({ freq: 260, to: 1700, q: 1.3, peak: 1, attack: 0.09, decay: 0.55 });
-    k.note({ freq: 150, to: 330, peak: 0.18, attack: 0.06, decay: 0.4 });
-  } },
-  tailwind: { seconds: 0.95, level: 0.75, own: 0.3, near: 0.4, range: 12, play(k) { // the wind gathers
-    k.air({ freq: 500, to: 1300, q: 2.4, peak: 0.8, attack: 0.5, decay: 0.4 });
-    k.note({ freq: 392, to: 523, peak: 0.08, attack: 0.45, decay: 0.4 });
-  } },
-  dash: { seconds: 0.55, level: 1.35, own: 0.42, near: 0.75, range: 26, play(k) { // a gust that goes by
-    k.air({ freq: 2400, to: 420, q: 0.9, peak: 1, attack: 0.02, decay: 0.42 });
-    k.air({ type: "highpass", freq: 3800, to: 2200, peak: 0.22, attack: 0.01, decay: 0.16 });
-    k.thump(120, 55, 0.4, 0.14);
-  } },
-  knivesup: { seconds: 1.1, level: 1.05, own: 0.32, near: 0.55, range: 26, play(k) { // five blades, one after another
-    [1865, 2093, 2349, 2794, 3136].forEach((freq, i) => k.at(0.1 * i).ringing(freq, 0.14, 0.42));
-    k.air({ freq: 900, to: 2400, q: 1.6, peak: 0.4, attack: 0.3, decay: 0.4 });
-  } },
-  knife: { seconds: 0.35, level: 2.2, own: 0.38, near: 0.6, range: 28, play(k) {
-    const v = k.vary(0.06);
-    k.air({ freq: 3200 * v, to: 1300 * v, q: 1.5, peak: 0.9, attack: 0.006, decay: 0.13 });
-    k.ringing(2960 * v, 0.2, 0.2);
-  } },
-  // ---- Sova: wood, string and a clear tone ----
-  bow: { seconds: 0.5, level: 1.8, own: 0.42, near: 0.6, range: 26, play(k, { power = 0.5 }) { // the string, lower and harder the farther it was drawn
-    const f = 190 - 60 * power;
-    k.note({ type: "triangle", freq: f * 1.5, to: f, peak: 0.45 + 0.4 * power, attack: 0.002, decay: 0.16 });
-    k.click(1500, 0.5 + 0.4 * power, 0.02);
-    k.air({ freq: 2100 + 1900 * power, to: 900, q: 1.1, peak: 0.25 + 0.55 * power, attack: 0.012, decay: 0.2 + 0.16 * power });
-  } },
-  bounce: { seconds: 0.2, level: 4, own: 0.3, near: 0.45, range: 18, play(k) {
-    k.click(2300, 0.8, 0.02);
-    k.ringing(1760, 0.16, 0.13);
-  } },
-  shock: { seconds: 0.7, level: 1.4, own: 0.42, near: 0.8, range: 32, wet: 0.08, play(k) { // a bolt of electricity
-    for (const at of [0, 0.05, 0.085, 0.15, 0.24]) k.at(at).click(3400 - 6000 * at, 1.1 - 2.5 * at, 0.025);
-    k.air({ type: "highpass", freq: 1800, to: 3400, peak: 0.45, attack: 0.002, decay: 0.3 });
-    k.note({ type: "sawtooth", freq: 420, to: 90, peak: 0.28, attack: 0.002, decay: 0.32 });
-    k.thump(130, 48, 0.55, 0.2);
-  } },
-  reconstick: { seconds: 0.3, level: 2.2, own: 0.35, near: 0.5, range: 22, play(k) {
-    k.click(1100, 0.9, 0.03);
-    k.note({ freq: 1318, peak: 0.25, attack: 0.02, decay: 0.2 });
-  } },
-  reconpulse: { seconds: 1.2, level: 0.58, own: 0.4, near: 0.6, range: 34, wet: 0.1, play(k) { // a sonar's ping
-    k.note({ freq: 1244, to: 1175, peak: 0.5, attack: 0.006, decay: 1.0 });
-    k.note({ freq: 2489, to: 2350, peak: 0.14, attack: 0.004, decay: 0.5 });
-    k.air({ freq: 1244, to: 700, q: 6, peak: 0.4, attack: 0.03, decay: 0.6 });
-  } },
-  reconbreak: { seconds: 0.3, level: 4, own: 0.35, near: 0.5, range: 24, play(k) {
-    k.click(2600, 0.8, 0.03);
-    k.note({ type: "sawtooth", freq: 900, to: 180, peak: 0.2, decay: 0.2 });
-  } },
-  dronestart: { seconds: 0.6, level: 0.67, own: 0.32, near: 0.5, range: 24, play(k) { // the wings open and it spins up
-    k.click(1700, 0.6, 0.025);
-    k.at(0.07).click(2200, 0.6, 0.025);
-    k.note({ type: "triangle", freq: 120, to: 330, peak: 0.4, attack: 0.1, decay: 0.42 });
-  } },
-  droneend: { seconds: 0.6, level: 2.8, own: 0.35, near: 0.55, range: 26, play(k) {
-    k.note({ type: "sawtooth", freq: 330, to: 60, peak: 0.24, attack: 0.01, decay: 0.45 });
-    k.click(1400, 0.8, 0.05);
-  } },
-  dart: { seconds: 0.25, level: 2.6, own: 0.36, near: 0.5, range: 24, play(k) {
-    k.air({ freq: 3600, to: 1500, q: 1.4, peak: 0.8, attack: 0.003, decay: 0.12 });
-    k.note({ freq: 700, to: 320, peak: 0.3, attack: 0.002, decay: 0.09 });
-  } },
-  revealed: { seconds: 0.6, level: 0.75, own: 0.3, near: 0, range: 1, play(k) {
-    k.note({ freq: 932, peak: 0.4, attack: 0.004, decay: 0.16 });
-    k.at(0.12).note({ freq: 740, peak: 0.4, attack: 0.004, decay: 0.3 });
-  } },
-  furyup: { seconds: 1.0, level: 0.8, own: 0.34, near: 0.55, range: 30, play(k) {
-    for (const [i, freq] of [294, 440, 587].entries()) k.at(0.12 * i).note({ type: "triangle", freq, peak: 0.28, attack: 0.05, decay: 0.55 });
-    k.air({ freq: 600, to: 2600, q: 2, peak: 0.4, attack: 0.45, decay: 0.3 });
-  } },
-  furycharge: { seconds: 1.1, level: 0.55, own: 0.34, near: 0.6, least: 0.1, play(k) { // the second in which it can be stepped out of
-    k.note({ type: "sawtooth", freq: 110, to: 440, peak: 0.16, attack: 0.85, decay: 0.2 });
-    k.note({ freq: 330, to: 1320, peak: 0.26, attack: 0.9, decay: 0.15 });
-    k.air({ freq: 500, to: 3200, q: 2.6, peak: 0.6, attack: 0.9, decay: 0.15 });
-  } },
-  fury: { seconds: 1.3, level: 0.95, own: 0.5, near: 0.85, least: 0.2, wet: 0.16, play(k) { // a beam through everything
-    k.air({ type: "lowpass", freq: 3800, to: 300, peak: 0.8, attack: 0.004, decay: 0.9 });
-    k.note({ type: "sawtooth", freq: 700, to: 110, peak: 0.24, attack: 0.003, decay: 0.7 });
-    k.note({ freq: 1400, to: 520, peak: 0.22, attack: 0.003, decay: 0.5 });
-    k.thump(105, 38, 0.8, 0.4);
-  } },
+  cloudthrow: { seconds: 0.3, own: 0.3, near: 0.45, range: 15 },
+  cloudland: { seconds: 0.8, own: 0.35, near: 0.55, range: 22 },
+  updraft: { seconds: 0.75, own: 0.36, near: 0.6, range: 22 },
+  tailwind: { seconds: 0.95, own: 0.3, near: 0.4, range: 12 },
+  dash: { seconds: 0.55, own: 0.42, near: 0.75, range: 26 },
+  knivesup: { seconds: 1.1, own: 0.32, near: 0.55, range: 26 }, // five blades, one after another
+  knife: { seconds: 0.35, own: 0.38, near: 0.6, range: 28 },
+  // ---- Sova: wood, string and current ----
+  bow: { seconds: 0.5, own: 0.42, near: 0.6, range: 26 }, // the string, lower and harder the farther it was drawn (`power`)
+  bounce: { seconds: 0.2, own: 0.3, near: 0.45, range: 18 },
+  shock: { seconds: 0.7, own: 0.42, near: 0.8, range: 32, wet: 0.08 },
+  reconstick: { seconds: 0.3, own: 0.35, near: 0.5, range: 22 },
+  reconpulse: { seconds: 1.2, own: 0.4, near: 0.6, range: 34, wet: 0.1 },
+  reconbreak: { seconds: 0.3, own: 0.35, near: 0.5, range: 24 },
+  dronestart: { seconds: 0.6, own: 0.32, near: 0.5, range: 24 },
+  droneend: { seconds: 0.6, own: 0.35, near: 0.55, range: 26 },
+  dart: { seconds: 0.25, own: 0.36, near: 0.5, range: 24 },
+  revealed: { seconds: 0.6, own: 0.3, near: 0, range: 1 },
+  furyup: { seconds: 1.0, own: 0.34, near: 0.55, range: 30 },
+  furycharge: { seconds: 1.1, own: 0.34, near: 0.6, least: 0.1 }, // the second in which it can be stepped out of
+  fury: { seconds: 1.3, own: 0.5, near: 0.85, least: 0.2, wet: 0.16 },
   // ---- Omen: low, breathed, backwards ----
-  stepout: { seconds: 0.8, level: 0.58, own: 0.32, near: 0.45, range: 16, play(k) { // drawn in
-    k.air({ freq: 1300, to: 260, q: 1.8, peak: 0.9, attack: 0.5, decay: 0.24 });
-    k.note({ freq: 196, to: 98, peak: 0.24, attack: 0.5, decay: 0.24 });
-  } },
-  teleport: { seconds: 0.75, level: 1.3, own: 0.4, near: 0.65, range: 12.5, play(k) { // and let go
-    k.air({ type: "lowpass", freq: 300, to: 1500, peak: 0.9, attack: 0.03, decay: 0.3 });
-    k.air({ freq: 900, to: 280, q: 2, peak: 0.6, attack: 0.02, decay: 0.55 });
-    k.thump(92, 40, 0.6, 0.3);
-  } },
-  teleportfar: { seconds: 0.75, level: 1.3, own: 0.4, near: 0.65, range: 22.5, play(k) { // and let go
-    k.air({ type: "lowpass", freq: 300, to: 1500, peak: 0.9, attack: 0.03, decay: 0.3 });
-    k.air({ freq: 900, to: 280, q: 2, peak: 0.6, attack: 0.02, decay: 0.55 });
-    k.thump(92, 40, 0.6, 0.3);
-  } },
-  paranoia: { seconds: 1.0, level: 1.1, own: 0.4, near: 0.7, range: 30, play(k) {
-    k.air({ freq: 240, to: 1050, q: 1.6, peak: 1, attack: 0.05, decay: 0.7 });
-    k.note({ type: "sawtooth", freq: 82, to: 123, peak: 0.2, attack: 0.05, decay: 0.7 });
-    k.note({ type: "sawtooth", freq: 87, to: 131, peak: 0.16, attack: 0.05, decay: 0.7 });
-  } },
-  nearsight: { seconds: 1.3, level: 0.7, own: 0.4, near: 0, range: 1, play(k) { // it went through you: the world dulls
-    k.air({ type: "lowpass", freq: 1600, to: 160, peak: 0.9, attack: 0.02, decay: 1.1 });
-    k.note({ freq: 233, to: 116, peak: 0.4, attack: 0.02, decay: 0.9 });
-  } },
-  darkcast: { seconds: 0.5, level: 1.05, own: 0.32, near: 0.35, range: 14, play(k) {
-    k.air({ freq: 420, to: 1200, q: 1.5, peak: 0.8, attack: 0.06, decay: 0.32 });
-    k.note({ freq: 147, to: 220, peak: 0.25, attack: 0.04, decay: 0.3 });
-  } },
-  darkland: { seconds: 1.1, level: 0.55, own: 0.35, near: 0, range: 0, play(k) { // the dark sphere closes: for his own ears (11.00)
-    k.air({ type: "lowpass", freq: 900, to: 150, peak: 1, attack: 0.08, decay: 0.95 });
-    k.note({ freq: 110, to: 73, peak: 0.4, attack: 0.06, decay: 0.8 });
-  } },
-  shadows: { seconds: 1.8, level: 0.5, own: 0.36, near: 0.6, least: 0.16, wet: 0.2, play(k) { // the whole map is told that he is coming
-    k.air({ freq: 1000, to: 200, q: 2.2, peak: 0.8, attack: 1.0, decay: 0.7 });
-    for (const freq of [98, 147, 156]) k.note({ type: "triangle", freq, to: freq * 0.94, peak: 0.24, attack: 0.7, decay: 1.0 });
-  } },
-  shade: { seconds: 1.6, level: 0.5, own: 0.35, near: 0.65, range: 22.5, play(k) {
-    k.air({ freq: 300, to: 760, q: 3, peak: 0.9, attack: 0.7, decay: 0.8 });
-    k.note({ freq: 156, to: 147, peak: 0.3, attack: 0.5, decay: 1.0 });
-  } },
-  // ---- Sage: glass, bells and ice ----
-  wall: { seconds: 1.5, level: 0.8, own: 0.42, near: 0.75, range: 32, wet: 0.08, play(k) { // stone-hard ice grows out of the ground
-    k.thump(85, 36, 0.8, 0.5);
-    k.air({ type: "lowpass", freq: 420, to: 1500, peak: 0.6, attack: 0.25, decay: 0.7 });
-    [1568, 1760, 2093, 2637, 3136].forEach((freq, i) => k.at(0.09 * i + 0.04).ringing(freq, 0.1, 0.5));
-    for (let i = 0; i < 6; i++) k.at(0.1 * i + 0.03).click(2400 + 350 * i, 0.45, 0.03);
-  } },
-  icebreak: { seconds: 0.8, level: 1.7, own: 0.42, near: 0.75, range: 28, play(k) {
-    k.air({ type: "highpass", freq: 2200, to: 4200, peak: 0.5, attack: 0.001, decay: 0.24 });
-    for (let i = 0; i < 7; i++) k.at(0.045 * i).ringing(1900 + ((i * 1117) % 2300), 0.16 - 0.016 * i, 0.22);
-    k.thump(150, 60, 0.5, 0.12);
-  } },
-  orbcast: { seconds: 0.7, level: 0.55, own: 0.28, near: 0.3, range: 10, play(k) {
-    k.note({ freq: 660, to: 880, peak: 0.3, attack: 0.3, decay: 0.3 });
-    k.air({ freq: 1700, to: 3000, q: 4, peak: 0.4, attack: 0.3, decay: 0.3 });
-  } },
-  throw: { seconds: 0.25, level: 2.2, own: 0.3, near: 0.4, range: 14, play(k) {
-    k.air({ freq: 800, to: 1700, q: 1.2, peak: 0.8, attack: 0.04, decay: 0.15 });
-  } },
-  slowland: { seconds: 1.3, level: 0.78, own: 0.38, near: 0.6, range: 24, play(k) { // it freezes outwards
-    k.ringing(1245, 0.22, 0.6);
-    k.air({ type: "highpass", freq: 3000, to: 5200, peak: 0.3, attack: 0.1, decay: 0.9 });
-    for (let i = 0; i < 9; i++) k.at(0.03 + 0.012 * i * i * 0.9).click(2700 + ((i * 731) % 1500), 0.5 - 0.035 * i, 0.02);
-  } },
-  slowed: { seconds: 0.35, level: 3, own: 0.3, near: 0, range: 1, play(k) { // the ice under one's own feet
-    for (let i = 0; i < 4; i++) k.at(0.05 * i).click(1900 + 420 * i, 0.6, 0.022);
-  } },
-  heal: { seconds: 1.5, level: 0.65, own: 0.34, near: 0.5, range: 18, play(k) {
-    [523, 659, 784, 1047].forEach((freq, i) => k.at(0.11 * i).note({ freq, peak: 0.26, attack: 0.05, decay: 0.8 }));
-    k.at(0.33).note({ freq: 2093, peak: 0.08, attack: 0.05, decay: 0.7 });
-  } },
-  revivecast: { seconds: 2.0, level: 0.5, own: 0.34, near: 0.5, range: 22, play(k) { // two seconds of gathering
-    [262, 392, 523].forEach((freq, i) => k.at(0.3 * i).note({ freq, peak: 0.24, attack: 0.9, decay: 0.7 }));
-    k.air({ freq: 900, to: 2600, q: 3, peak: 0.45, attack: 1.6, decay: 0.3 });
-  } },
-  revive: { seconds: 2.2, level: 0.58, own: 0.42, near: 0.7, range: 36, wet: 0.12, play(k) { // rises for 1.3 s, then he stands
-    k.note({ freq: 262, to: 523, peak: 0.3, attack: 1.2, decay: 0.3 });
-    k.air({ freq: 700, to: 3400, q: 2.4, peak: 0.5, attack: 1.2, decay: 0.3 });
-    for (const freq of [523, 784, 1047, 1319]) k.at(1.25).note({ freq, peak: 0.22, attack: 0.01, decay: 0.8 });
-  } },
+  stepout: { seconds: 0.8, own: 0.32, near: 0.45, range: 16 },
+  teleport: { seconds: 0.75, own: 0.4, near: 0.65, range: 12.5 },
+  teleportfar: { seconds: 0.75, own: 0.4, near: 0.65, range: 22.5, like: "teleport" },
+  paranoia: { seconds: 1.0, own: 0.4, near: 0.7, range: 30 },
+  nearsight: { seconds: 1.3, own: 0.4, near: 0, range: 1 }, // it went through you: the world dulls
+  darkcast: { seconds: 0.5, own: 0.32, near: 0.35, range: 14 },
+  darkland: { seconds: 1.1, own: 0.35, near: 0, range: 0 }, // the dark sphere closes: for his own ears (11.00)
+  shadows: { seconds: 1.8, own: 0.36, near: 0.6, least: 0.16, wet: 0.2 }, // the whole map is told that he is coming
+  shade: { seconds: 1.6, own: 0.35, near: 0.65, range: 22.5 },
+  // ---- Sage: ice, stone, glass and breath ----
+  wall: { seconds: 1.5, own: 0.42, near: 0.75, range: 32, wet: 0.08 },
+  icebreak: { seconds: 0.8, own: 0.42, near: 0.75, range: 28 },
+  orbcast: { seconds: 0.7, own: 0.28, near: 0.3, range: 10 },
+  throw: { seconds: 0.25, own: 0.3, near: 0.4, range: 14 },
+  slowland: { seconds: 1.3, own: 0.38, near: 0.6, range: 24 },
+  slowed: { seconds: 0.35, own: 0.3, near: 0, range: 1 }, // the ice under one's own feet
+  heal: { seconds: 1.5, own: 0.34, near: 0.5, range: 18 },
+  revivecast: { seconds: 2.0, own: 0.34, near: 0.5, range: 22 }, // two seconds of gathering
+  revive: { seconds: 2.2, own: 0.42, near: 0.7, range: 36, wet: 0.12 }, // rises for 1.3 s, then he stands
   // ---- Phoenix: fire ----
-  blaze: { seconds: 1.0, level: 1.2, own: 0.4, near: 0.65, range: 26, play(k) { // runs away along the ground
-    k.air({ type: "lowpass", freq: 380, to: 2300, peak: 0.9, attack: 0.12, decay: 0.75 });
-    k.air({ freq: 700, to: 1500, q: 0.8, peak: 0.4, attack: 0.05, decay: 0.7 });
-    k.thump(100, 45, 0.5, 0.2);
-  } },
-  fireland: { seconds: 0.9, level: 1.1, own: 0.42, near: 0.7, range: 28, play(k) {
-    k.thump(120, 42, 0.7, 0.22);
-    k.air({ type: "lowpass", freq: 2600, to: 420, peak: 0.9, attack: 0.02, decay: 0.75 });
-    for (let i = 0; i < 6; i++) k.at(0.06 + 0.09 * i).click(1700 + ((i * 911) % 1600), 0.45, 0.016);
-  } },
-  curveball: { seconds: 0.7, level: 0.85, own: 0.32, near: 0.55, range: 24, play(k) { // the warning before the flash
-    k.note({ freq: 880, to: 1760, peak: 0.24, attack: 0.04, decay: 0.55 });
-    k.air({ freq: 1500, to: 3200, q: 2, peak: 0.6, attack: 0.05, decay: 0.5 });
-  } },
-  curvepop: { seconds: 0.7, level: 1.6, own: 0.45, near: 0.8, range: 34, wet: 0.08, play(k) {
-    k.noiseBurst({ type: "highpass", freq: 1900, peak: 0.6, attack: 0.001, decay: 0.09 });
-    k.thump(240, 70, 0.7, 0.12);
-    k.note({ freq: 2637, to: 2350, peak: 0.2, attack: 0.002, decay: 0.55 });
-  } },
-  runback: { seconds: 1.4, level: 0.75, own: 0.4, near: 0.65, least: 0.12, wet: 0.1, play(k) {
-    k.air({ type: "lowpass", freq: 300, to: 2400, peak: 0.8, attack: 0.3, decay: 0.8 });
-    [294, 370, 440, 587].forEach((freq, i) => k.at(0.13 * i).note({ type: "triangle", freq, peak: 0.26, attack: 0.02, decay: 0.6 }));
-  } },
-  runreturn: { seconds: 1.4, level: 0.8, own: 0.42, near: 0.7, range: 34, wet: 0.1, play(k) { // the same notes, back down
-    k.air({ type: "lowpass", freq: 2400, to: 280, peak: 0.9, attack: 0.04, decay: 1.0 });
-    [587, 440, 370, 294].forEach((freq, i) => k.at(0.1 * i).note({ type: "triangle", freq, peak: 0.26, attack: 0.01, decay: 0.55 }));
-    k.thump(110, 48, 0.6, 0.25);
-  } },
+  blaze: { seconds: 1.0, own: 0.4, near: 0.65, range: 26 },
+  fireland: { seconds: 0.9, own: 0.42, near: 0.7, range: 28 },
+  curveball: { seconds: 0.7, own: 0.32, near: 0.55, range: 24 }, // the warning before the flash
+  curvepop: { seconds: 0.7, own: 0.45, near: 0.8, range: 34, wet: 0.08 },
+  runback: { seconds: 1.4, own: 0.4, near: 0.65, least: 0.12, wet: 0.1 },
+  runreturn: { seconds: 1.4, own: 0.42, near: 0.7, range: 34, wet: 0.1 },
   // ---- all of them ----
-  ultready: { seconds: 1.0, level: 0.75, own: 0.26, near: 0, range: 1, play(k) {
-    k.note({ type: "triangle", freq: 784, peak: 0.32, attack: 0.006, decay: 0.3 });
-    k.at(0.13).note({ type: "triangle", freq: 1175, peak: 0.36, attack: 0.006, decay: 0.7 });
-  } },
-  refused: { seconds: 0.18, level: 1.3, own: 0.22, near: 0, range: 1, play(k) {
-    k.note({ type: "triangle", freq: 196, peak: 0.5, attack: 0.003, decay: 0.05 });
-    k.at(0.07).note({ type: "triangle", freq: 185, peak: 0.5, attack: 0.003, decay: 0.07 });
-  } },
-  // ---- what goes on: `loop(k)` starts it, AgentLoops ends it ----
-  drone: { own: 0.15, near: 0.2, range: 22, loop(k) {
-    const beat = k.tremble(23, 0.35);
-    for (const [type, freq, peak] of [["triangle", 164, 0.6], ["triangle", 167, 0.5], ["sine", 986, 0.05]]) k.hold({ type, freq, peak, into: beat });
-    k.wind({ type: "bandpass", freq: 620, q: 1.4, peak: 0.5, into: beat });
-  } },
-  fire: { own: 0.3, near: 0.42, range: 11, loop(k) {
-    k.crackle(0.9);
-    k.wind({ type: "lowpass", freq: 420, q: 0.5, peak: 0.55, into: k.tremble(3.1, 0.2) });
-  } },
-  drift: { own: 0.2, near: 0.26, range: 14, loop(k) { // Jett sinks on her wind
-    k.wind({ type: "bandpass", freq: 820, q: 1.1, peak: 1.1, into: k.tremble(5, 0.25) });
-  } },
-  icerun: { own: 0.3, near: 0.42, range: 25, loop(k) { // ice breaking under feet that run
-    k.crackle(1.4);
-    k.wind({ type: "highpass", freq: 3200, q: 0.5, peak: 0.12, into: k.tremble(6, 0.6) });
-  } },
-  paranoiapass: { own: 0.2, near: 0.3, range: 20, loop(k) {
-    k.wind({ type: "bandpass", freq: 330, q: 1.4, peak: 1.3, into: k.tremble(7, 0.3) });
-    for (const freq of [73, 77]) k.hold({ type: "triangle", freq, peak: 0.45, into: k.dest });
-  } },
+  ultready: { seconds: 1.0, own: 0.26, near: 0, range: 1 },
+  refused: { seconds: 0.18, own: 0.22, near: 0, range: 1 },
+  // ---- what goes on ----
+  drone: { own: 0.15, near: 0.2, range: 22, loop: true },
+  fire: { own: 0.3, near: 0.42, range: 11, loop: true },
+  drift: { own: 0.2, near: 0.26, range: 14, loop: true }, // Jett sinks on her wind
+  icerun: { own: 0.3, near: 0.42, range: 25, loop: true }, // ice breaking under feet that run
+  paranoiapass: { own: 0.2, near: 0.3, range: 20, loop: true },
 };
 
 /**
@@ -589,54 +401,23 @@ export function agentSoundParams(listener, sound, { own = false } = {}) {
   return { gain: gain * (1 - 0.2 * behind), pan: p.pan, brightness: p.brightness, far: p.far * (everywhere ? 1 : 0.5), power };
 }
 
-/** Noise through a filter that glides from `freq` to `to` Hz: moving air. */
-function airOf(tools, t, dest, start) {
-  return ({ type = "bandpass", freq, to = freq, q = 0.7, peak, attack = 0.02, decay }) => {
-    const ctx = tools.context();
-    const s = tools.noiseSource();
-    const f = ctx.createBiquadFilter();
-    f.type = type;
-    f.Q.value = q;
-    f.frequency.setValueAtTime(freq, t);
-    f.frequency.exponentialRampToValueAtTime(to, t + attack + decay);
-    const g = ctx.createGain();
-    g.gain.value = 0.0001;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(peak * (type === "bandpass" ? 1 + 0.5 * q : 1), t + attack); // a narrow band lets less through
-    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
-    s.connect(f);
-    f.connect(g);
-    g.connect(dest);
-    start(s, Math.random() * 0.5);
-  };
-}
-
-/** audio.js's pieces, bound to one voice; `at(s)`: the same pieces, s seconds later. */
-function pieces(tools, t, dest, start) {
-  return {
-    at: (seconds) => pieces(tools, t + seconds, dest, start),
-    vary: (share) => 1 + share * (2 * Math.random() - 1),
-    air: airOf(tools, t, dest, start),
-    thump: (freq, end, peak, decay) => tools.thump(t, dest, start)(freq, end, peak, decay),
-    noiseBurst: (o) => tools.noiseBurst(t, dest, start, o),
-    click: (freq, peak, decay) => tools.click(t, dest, start, freq, peak, decay),
-    ringing: (freq, peak, decay) => tools.ringing(t, dest, start, freq, peak, decay),
-    note: (o) => tools.note(t, dest, start, o),
-  };
+/** How a bow's shot changes with how far it was drawn (0 to 1): {rate, gain} of its recording. */
+export function drawnBow({ power = 0.5 }) {
+  return { rate: 1.1 - 0.16 * power, gain: 0.7 + 0.45 * power };
 }
 
 /**
- * The voices as audio.js's own `synth` has them: kind -> (params) => stop. tools: audio.js's {context: () => ctx, voice,
- * noiseSource, thump, noiseBurst, click, ringing, note}.
+ * What stands in for each until its recording has come: kind -> (params) => stop, as audio.js's own `synth` has them. One dull
+ * puff of air, the same for all of them. tools: audio.js's {voice, noiseBurst}.
  */
 export function agentSynth(tools) {
   const out = {};
   for (const [kind, v] of Object.entries(AGENT_VOICES)) {
     if (v.loop) continue;
-    out[kind] = (params) => {
-      const build = (t, dest, start) => v.play(pieces(tools, t, dest, start), params);
-      return tools.voice({ ...params, gain: params.gain * v.level }, v.seconds, build, v.wet ?? 0);
-    };
+    const decay = Math.min(0.5, 0.8 * v.seconds);
+    out[kind] = (params) => tools.voice({ ...params, gain: 0.5 * params.gain }, decay + 0.05, (t, dest, start) => {
+      tools.noiseBurst(t, dest, start, { type: "lowpass", freq: 520, peak: 0.8, attack: 0.02, decay });
+    }, v.wet ?? 0);
   }
   return out;
 }
@@ -646,15 +427,15 @@ const REFRESH = 0.08; // seconds between two looks at where a loop is
 const HOLD = 0.35; // a loop nobody named for this long fades...
 const GLIDE = 0.06;
 const GONE = 0.8; // ...and is over by then, even if the page stands still
+const SPARE = 0.04; // seconds before and after a loop's recording that are its own end and beginning again: no click where it turns
 
 /** The sounds that go on. Each is told its place again and again; one that is not told ends by itself. */
 export class AgentLoops {
-  /** tools: as agentSynth's; out: () => the node they go into. */
+  /** tools: audio.js's {context: () => ctx, clip: (kind) => {buffer, level} or null}; out: () => the node they go into. */
   constructor(tools, out) {
     this.tools = tools;
     this.out = out;
     this.on = new Map(); // loop id -> its nodes
-    this.grain = null; // the fire's crackling, made once
   }
 
   /** One frame: `sounds` as AgentSounds.update gives them (those without `loop` are passed over), `slot` the listener's own or null. */
@@ -686,8 +467,8 @@ export class AgentLoops {
   }
 
   begin(s, params, now) {
-    const voice = AGENT_VOICES[s.kind];
-    if (!voice?.loop || this.on.size >= MAX_LOOPS) return null;
+    const clip = AGENT_VOICES[s.kind]?.loop ? this.tools.clip(s.kind) : null;
+    if (!clip || this.on.size >= MAX_LOOPS) return null; // not one of these, not there yet, or too many
     const ctx = this.tools.context();
     const gain = ctx.createGain();
     gain.gain.value = 0;
@@ -697,65 +478,23 @@ export class AgentLoops {
     if (pan) tone.connect(pan).connect(gain);
     else tone.connect(gain);
     gain.connect(this.out());
-    const l = { gain, tone, pan, sources: [], told: -Infinity, over: false };
-    const run = (src, offset) => {
-      l.sources.push(src);
-      src.start(now, offset ?? 0);
-    };
-    voice.loop(this.steady(ctx, tone, run));
-    l.sources[0].onended = () => {
+    const source = ctx.createBufferSource();
+    source.buffer = clip.buffer;
+    source.loop = true;
+    source.loopStart = SPARE;
+    source.loopEnd = clip.buffer.duration - SPARE;
+    const level = ctx.createGain();
+    level.gain.value = clip.level;
+    source.connect(level).connect(tone);
+    source.start(now, Math.random() * clip.buffer.duration); // two fires do not crackle together
+    const l = { gain, tone, pan, sources: [source], told: -Infinity, over: false };
+    source.onended = () => {
       l.over = true;
       gain.disconnect();
     };
     if (pan) pan.pan.value = params.pan;
     this.on.set(s.loop, l);
     return l;
-  }
-
-  /** What a loop is made of. */
-  steady(ctx, dest, run) {
-    const level = (peak, into) => {
-      const g = ctx.createGain();
-      g.gain.value = peak;
-      g.connect(into);
-      return g;
-    };
-    return {
-      dest,
-      hold: ({ type, freq, peak, into }) => { // a tone
-        const o = ctx.createOscillator();
-        o.type = type;
-        o.frequency.value = freq;
-        o.connect(level(peak, into));
-        run(o);
-      },
-      wind: ({ type, freq, q, peak, into }) => { // noise through a filter
-        const n = this.tools.noiseSource();
-        const f = ctx.createBiquadFilter();
-        f.type = type;
-        f.frequency.value = freq;
-        f.Q.value = q;
-        n.connect(f).connect(level(peak, into));
-        run(n, Math.random() * 0.5);
-      },
-      tremble: (freq, share) => { // a level that goes up and down `freq` times a second
-        const g = level(1 - share, dest);
-        const o = ctx.createOscillator();
-        o.frequency.value = freq;
-        const depth = ctx.createGain();
-        depth.gain.value = share;
-        o.connect(depth).connect(g.gain);
-        run(o);
-        return g;
-      },
-      crackle: (peak) => {
-        const n = ctx.createBufferSource();
-        n.buffer = this.grain ??= crackling(ctx);
-        n.loop = true;
-        n.connect(level(peak, dest));
-        run(n, Math.random());
-      },
-    };
   }
 
   /** Ends all of them: the page goes away, or a replay begins. */
@@ -780,20 +519,4 @@ function nearest(rows, pos) {
     if (d < least) [best, least] = [r, d];
   }
   return place(best);
-}
-
-/** Two seconds of small dry snaps, uneven in time and size. */
-function crackling(ctx) {
-  const n = 2 * ctx.sampleRate;
-  const buffer = ctx.createBuffer(1, n, ctx.sampleRate);
-  const d = buffer.getChannelData(0);
-  let seed = 977;
-  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-  for (let k = 0; k < 46; k++) {
-    const at = Math.floor(random() * (n - 0.03 * ctx.sampleRate));
-    const size = 0.12 + 0.6 * random() ** 3;
-    const long = (0.0015 + 0.006 * random()) * ctx.sampleRate;
-    for (let i = 0; i < 6 * long && at + i < n; i++) d[at + i] += size * Math.exp(-i / long) * (2 * random() - 1);
-  }
-  return buffer;
 }

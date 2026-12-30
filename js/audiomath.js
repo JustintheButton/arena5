@@ -20,7 +20,7 @@ const workFade = (fade) => (0.25 + 0.75 * fade) * Math.min(1, fade / 0.1);
 // What the whole map hears: [the gain beside it, the least of it far away]. The page tells everybody of these anyway.
 const FAR = { beep: [0.5, 0.09], beeplast: [0.6, 0.14], planted: [0.75, 0.42], defused: [0.8, 0.5], blast: [1.0, 0.6] };
 // What the player hears of their own sounds: centred, at a fixed level.
-const OWN_GAIN = { footstep: 0.2, landing: 0.45, jump: 0.25, gunshot: 0.6, plantstart: 0.55, planting: 0.4, defusestart: 0.6, defusing: 0.42 };
+const OWN_GAIN = { footstep: 0.37, landing: 0.65, jump: 0.45, gunshot: 0.6, plantstart: 0.55, planting: 0.4, defusestart: 0.6, defusing: 0.42 };
 /**
  * A game that says how far these are heard (its hello's rules; listener.hearing): then, as in Valorant, one is as loud as
  * can be up to FULL_TO metres, an eighth of that at the end of its range, and nothing beyond.
@@ -38,18 +38,49 @@ export const HAND_SOUNDS = {
 /**
  * The recordings (viewer/sounds, sources in its SOURCES.md): how many of each kind there are (one: "beep.wav"; more:
  * "footstep1.wav" on) and how loud they are played at a gain of 1. `steady` ones keep their pitch: a device does not waver.
+ *
+ * The loudest 50 ms of a rifle's shot are 0.18 at a gain of 1. With these levels a step is 12 dB under a shot from the same
+ * place up to 20 m off and 21 dB at 45 m, a take-off is as loud as a step, a landing 7 dB louder than one, a silent gun 10 dB
+ * under a rifle, and the abilities, doors and panes (js/agentsounds.js) are under a rifle wherever they are.
  */
 export const RECORDINGS = {
-  footstep: { files: 8, level: 1.25 }, landing: { files: 3, level: 0.8 },
-  gunshot: { files: 5, level: 0.52 }, sidearm: { files: 3, level: 0.46 },
+  footstep: { files: 8, level: 0.32 }, landing: { files: 3, level: 0.25 }, jump: { files: 3, level: 0.28 },
+  gunshot: { files: 5, level: 0.52 }, sidearm: { files: 3, level: 0.46 }, silenced: { files: 3, level: 0.27 },
   switch: { files: 2, level: 0.7 }, rack: { files: 1, level: 0.6 }, slide: { files: 2, level: 0.85 }, blade: { files: 2, level: 1 },
   magout: { files: 2, level: 0.75 }, magin: { files: 2, level: 0.75 },
   swing: { files: 4, level: 0.7 }, cut: { files: 2, level: 0.6 }, scrape: { files: 2, level: 0.8 },
-  plantstart: { files: 1, level: 0.55 }, planting: { files: 6, level: 1.1 }, planted: { files: 1, level: 0.85, steady: true },
-  beep: { files: 1, level: 0.5, steady: true }, beeplast: { files: 1, level: 0.5, steady: true },
-  defusestart: { files: 1, level: 0.8 }, defusing: { files: 4, level: 0.7 },
-  defusehalf: { files: 1, level: 0.9, steady: true }, defused: { files: 1, level: 0.85, steady: true },
+  // The device. Work on it is a cue somebody waits for: louder than a step, not lost under the beep, still under a shot.
+  plantstart: { files: 1, level: 0.28 }, planting: { files: 6, level: 0.51 }, planted: { files: 1, level: 0.59, steady: true },
+  beep: { files: 1, level: 0.45, steady: true }, beeplast: { files: 1, level: 0.45, steady: true },
+  defusestart: { files: 1, level: 0.52 }, defusing: { files: 4, level: 0.48 },
+  defusehalf: { files: 1, level: 0.47, steady: true }, defused: { files: 1, level: 0.48, steady: true },
   blast: { files: 1, level: 1 },
+  // A kill of the player's own and the clock of Run it Back (js/killsounds.js).
+  kill: { files: 1, level: 0.55 }, killring: { files: 1, level: 0.46 }, killhead: { files: 1, level: 0.63 },
+  killair: { files: 1, level: 0.46 }, killace: { files: 1, level: 0.38 }, tick: { files: 1, level: 0.81 },
+  ticklast: { files: 1, level: 0.78 },
+  // The map's doors, panes and orbs, and the agents' abilities (js/agentsounds.js AGENT_VOICES says how far each is heard).
+  doormove: { files: 1, level: 0.36 }, doorstop: { files: 2, level: 0.3 }, doorbreak: { files: 2, level: 0.32 },
+  glassbreak: { files: 2, level: 0.37 }, orbtake: { files: 1, level: 0.23 }, orbtaken: { files: 1, level: 0.56 },
+  cloudthrow: { files: 2, level: 0.52 }, cloudland: { files: 1, level: 0.43 }, updraft: { files: 1, level: 0.48 },
+  tailwind: { files: 1, level: 0.48 }, dash: { files: 2, level: 0.58 }, knivesup: { files: 1, level: 0.46 },
+  knife: { files: 2, level: 0.62 },
+  bow: { files: 3, level: 0.67 }, bounce: { files: 3, level: 0.85 }, shock: { files: 2, level: 0.73 },
+  reconstick: { files: 2, level: 0.89 }, reconpulse: { files: 1, level: 0.36, steady: true }, reconbreak: { files: 1, level: 0.71 },
+  dronestart: { files: 1, level: 0.52 }, droneend: { files: 1, level: 0.65 }, dart: { files: 2, level: 0.62 },
+  revealed: { files: 1, level: 0.53 }, furyup: { files: 1, level: 0.71 }, furycharge: { files: 1, level: 0.51 },
+  fury: { files: 1, level: 0.38 },
+  stepout: { files: 1, level: 0.48 }, teleport: { files: 1, level: 0.53 }, paranoia: { files: 1, level: 0.49 },
+  nearsight: { files: 1, level: 0.53 }, darkcast: { files: 1, level: 0.47 }, darkland: { files: 1, level: 0.47 },
+  shadows: { files: 1, level: 0.42 }, shade: { files: 1, level: 0.45 },
+  wall: { files: 1, level: 0.83 }, icebreak: { files: 2, level: 0.58 }, orbcast: { files: 1, level: 0.46 },
+  throw: { files: 2, level: 0.57 }, slowland: { files: 1, level: 0.49 }, slowed: { files: 2, level: 1.08 },
+  heal: { files: 1, level: 0.39 }, revivecast: { files: 1, level: 0.39 }, revive: { files: 1, level: 0.46 },
+  blaze: { files: 1, level: 0.59 }, fireland: { files: 2, level: 0.53 }, curveball: { files: 1, level: 0.53 },
+  curvepop: { files: 2, level: 0.54 }, runback: { files: 1, level: 0.49 }, runreturn: { files: 1, level: 0.45 },
+  ultready: { files: 1, level: 0.55 }, refused: { files: 1, level: 0.72 },
+  drone: { files: 1, level: 0.53 }, fire: { files: 1, level: 0.72 }, drift: { files: 1, level: 0.44 }, icerun: { files: 1, level: 1.15 },
+  paranoiapass: { files: 1, level: 0.45 },
 };
 /** The share of a sound that goes into the shared room beside the listener; the rest of the whole-map sounds' comes with distance. */
 const ROOM = { gunshot: 0.16, sidearm: 0.14, blast: 0.22, planted: 0.1, defused: 0.1 };

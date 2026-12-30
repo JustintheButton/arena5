@@ -1,9 +1,9 @@
 // Positional sound with the Web Audio API. Every kind of sound is a few short recordings (viewer/sounds, public domain),
-// fetched once the context exists; while a kind's have not come, or if they never do, a synthesised voice stands in. If Web
+// fetched once the context exists; while a kind's have not come, or if they never do, a plain made one stands in. If Web
 // Audio is missing or fails, every method does nothing and the viewer stays silent.
 import { HAND_SOUNDS, RECORDINGS, cutoff, pickOther, recordingNames, roomShare, soundParams } from "./audiomath.js";
 import { playKill, playTick } from "./killsounds.js";
-import { AGENT_VOICES, AgentLoops, agentSoundParams, agentSynth } from "./agentsounds.js";
+import { AGENT_VOICES, AgentLoops, agentSoundParams, agentSynth, drawnBow } from "./agentsounds.js";
 
 const MAX_VOICES = 24;
 const VOL_KEY = "arena.audio.volume";
@@ -315,11 +315,11 @@ export function createAudio({ storage, root }) {
       }
     };
     try {
-      build(t, tone, (src, offset = 0) => {
+      build(t, tone, (src, offset = 0, at = 0) => {
         pending++;
         started.push(src);
         src.onended = finish;
-        src.start(t, offset);
+        src.start(t + at, offset);
         src.stop(stopAt);
       });
     } catch (err) {
@@ -349,22 +349,39 @@ export function createAudio({ storage, root }) {
     };
   }
 
+  /** One of a kind's recordings, not the one before, and its level: {buffer, level, rate}, or null when none has come yet. */
+  function clip(kind) {
+    const of = AGENT_VOICES[kind]?.like ?? kind;
+    const all = recordings.get(of);
+    if (!all) return null;
+    const { level, steady } = RECORDINGS[of];
+    const k = (lastPick[of] = pickOther(all.length, lastPick[of], Math.random()));
+    return { buffer: all[k], level, rate: steady ? 1 : 1 + DETUNE * (2 * Math.random() - 1) };
+  }
+
+  /** Several recordings as one voice: parts [{kind, gain, rate, at}], at seconds after its beginning. Null when one has not come yet. */
+  function layered(parts, params, wet = 0) {
+    const clips = parts.map((p) => clip(p.kind));
+    if (clips.includes(null)) return null;
+    const length = (p, k) => (p.at ?? 0) + clips[k].buffer.duration / (clips[k].rate * (p.rate ?? 1));
+    return voice(params, Math.max(...parts.map(length)), (t, dest, start) => {
+      parts.forEach(({ gain = 1, rate = 1, at = 0 }, k) => {
+        const s = ctx.createBufferSource();
+        s.buffer = clips[k].buffer;
+        s.playbackRate.value = clips[k].rate * rate;
+        const g = ctx.createGain();
+        g.gain.value = gain * clips[k].level;
+        s.connect(g);
+        g.connect(dest);
+        start(s, 0, at);
+      });
+    }, wet);
+  }
+
   /** The voice of one of a kind's recordings, or null when none has come yet. */
   function recorded(kind, params) {
-    const all = recordings.get(kind);
-    if (!all) return null;
-    const { level, steady } = RECORDINGS[kind];
-    const k = pickOther(all.length, lastPick[kind], Math.random());
-    const rate = steady ? 1 : 1 + DETUNE * (2 * Math.random() - 1);
-    const stop = voice({ ...params, gain: params.gain * level }, all[k].duration / rate, (t, dest, start) => {
-      const s = ctx.createBufferSource();
-      s.buffer = all[k];
-      s.playbackRate.value = rate;
-      s.connect(dest);
-      start(s);
-    }, roomShare(kind, params.far));
-    lastPick[kind] = k;
-    return stop;
+    const part = kind === "bow" ? { kind, ...drawnBow(params) } : { kind };
+    return layered([part], params, AGENT_VOICES[kind]?.wet ?? roomShare(kind, params.far));
   }
 
   // ---- synthesis: what stands in for a recording ----
@@ -415,30 +432,23 @@ export function createAudio({ storage, root }) {
     noiseBurst(t, dest, start, { type: "bandpass", freq: freq * (0.95 + Math.random() * 0.1), q: 2.5, peak, attack: 0.001, decay });
   }
 
-  /** Steel ringing: two tones a little apart from a whole number. */
-  function ringing(t, dest, start, freq, peak, decay) {
-    for (const [ratio, share] of [[1, 1], [1.53, 0.5]]) {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.frequency.value = freq * ratio;
-      envelope(g, t, peak * share, 0.002, decay);
-      o.connect(g);
-      g.connect(dest);
-      start(o);
-    }
-  }
-
-  /** A note: `freq` Hz, or a slide to `to`. */
-  function note(t, dest, start, { type = "sine", freq, to = freq, peak, attack = 0.004, decay }) {
+  /** A tone of `freq` Hz. */
+  function note(t, dest, start, { freq, peak, attack = 0.004, decay }) {
     const o = ctx.createOscillator();
     const g = ctx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, t);
-    if (to !== freq) o.frequency.exponentialRampToValueAtTime(to, t + attack + decay);
+    o.frequency.value = freq;
     envelope(g, t, peak, attack, decay);
     o.connect(g);
     g.connect(dest);
     start(o);
+  }
+
+  /** A heavy catch that falls in: a knock, and a click over it. */
+  function latch(params, decay) {
+    voice(params, decay + 0.05, (t, dest, start) => {
+      thump(t, dest, start)(140, 55, 0.8, decay);
+      click(t + 0.02, dest, start, 1500, 0.9, 0.03);
+    });
   }
 
   const synth = {
@@ -511,7 +521,6 @@ export function createAudio({ storage, root }) {
     blade(params) { // steel out of its sheath
       voice(params, 0.3, (t, dest, start) => {
         noiseBurst(t, dest, start, { type: "bandpass", freq: 5200, q: 5, peak: 0.6, attack: 0.05, decay: 0.14 });
-        ringing(t + 0.05, dest, start, 3900, 0.1, 0.2);
       });
     },
     magout(params) {
@@ -543,75 +552,28 @@ export function createAudio({ storage, root }) {
     scrape(params) { // it met a wall
       voice(params, 0.22, (t, dest, start) => {
         click(t, dest, start, 3100, 0.7, 0.02);
-        ringing(t, dest, start, 2750, 0.22, 0.14);
       });
     },
-    // The device (devicesound.js). Planting is keys being pressed, defusing is tools: a side is told by its sound alone.
-    plantstart(params) { // set down and switched on
-      voice(params, 0.42, (t, dest, start) => {
-        thump(t, dest, start)(150, 60, 0.8, 0.12);
-        click(t + 0.02, dest, start, 1500, 0.7, 0.03);
-        note(t + 0.12, dest, start, { type: "triangle", freq: 740, peak: 0.4, decay: 0.09 });
-        note(t + 0.24, dest, start, { type: "triangle", freq: 1110, peak: 0.4, decay: 0.12 });
-      });
-    },
+    // The device (devicesound.js): switches, latches and tools, and the one thing in it that beeps.
+    plantstart: (params) => latch(params, 0.12),
     planting(params) { // a key of its pad
-      const key = [932, 1047, 1175, 1319][Math.floor(Math.random() * 4)];
-      voice(params, 0.13, (t, dest, start) => {
-        click(t, dest, start, 2100, 1.0, 0.018);
-        note(t + 0.008, dest, start, { type: "triangle", freq: key, peak: 0.6, decay: 0.08 });
-      });
+      voice(params, 0.05, (t, dest, start) => click(t, dest, start, 2100, 1.0, 0.018));
     },
-    planted(params) { // three rising notes over a low one: everybody hears it
-      voice(params, 1.1, (t, dest, start) => {
-        thump(t, dest, start)(110, 42, 0.9, 0.35);
-        [587, 880, 1175].forEach((freq, k) => {
-          const last = k === 2;
-          note(t + 0.11 * k, dest, start, { type: "triangle", freq, peak: 0.42, decay: last ? 0.65 : 0.12 });
-          note(t + 0.11 * k, dest, start, { freq: freq * 2, peak: 0.12, decay: last ? 0.5 : 0.1 });
-        });
-      });
-    },
+    planted: (params) => latch(params, 0.3),
     beep(params) {
-      voice(params, 0.12, (t, dest, start) => {
-        note(t, dest, start, { freq: 1480, peak: 0.6, attack: 0.002, decay: 0.09 });
-        note(t, dest, start, { freq: 2960, peak: 0.14, attack: 0.002, decay: 0.05 });
-      });
+      voice(params, 0.12, (t, dest, start) => note(t, dest, start, { freq: 1980, peak: 0.6, attack: 0.002, decay: 0.09 }));
     },
     beeplast(params) { // the last quarter of the fuse
-      voice(params, 0.1, (t, dest, start) => {
-        note(t, dest, start, { freq: 1976, peak: 0.6, attack: 0.002, decay: 0.07 });
-        note(t, dest, start, { freq: 3952, peak: 0.16, attack: 0.002, decay: 0.04 });
-      });
+      voice(params, 0.1, (t, dest, start) => note(t, dest, start, { freq: 2640, peak: 0.6, attack: 0.002, decay: 0.07 }));
     },
-    defusestart(params) { // the lid off and the tool spinning up: nothing else in the game sounds like it
-      voice(params, 0.5, (t, dest, start) => {
-        click(t, dest, start, 2700, 1.8, 0.03);
-        thump(t, dest, start)(190, 90, 0.5, 0.07);
-        ringing(t + 0.01, dest, start, 2300, 0.32, 0.2);
-        note(t + 0.08, dest, start, { type: "sawtooth", freq: 170, to: 620, peak: 0.42, attack: 0.05, decay: 0.32 });
-        noiseBurst(t + 0.08, dest, start, { type: "bandpass", freq: 3400, q: 2, peak: 0.7, attack: 0.08, decay: 0.26 });
-      });
-    },
+    defusestart: (params) => latch(params, 0.08),
     defusing(params) { // the ratchet: three quick teeth
-      const v = 0.92 + Math.random() * 0.16;
       voice(params, 0.2, (t, dest, start) => {
-        for (let k = 0; k < 3; k++) click(t + 0.045 * k, dest, start, (1900 + 260 * k) * v, 1.7, 0.022);
-        note(t, dest, start, { type: "sawtooth", freq: 300 * v, to: 380 * v, peak: 0.28, attack: 0.02, decay: 0.13 });
+        for (let k = 0; k < 3; k++) click(t + 0.045 * k, dest, start, 1900 + 260 * k, 1.7, 0.022);
       });
     },
-    defusehalf(params) { // half of it stays done
-      voice(params, 0.3, (t, dest, start) => {
-        note(t, dest, start, { type: "triangle", freq: 988, peak: 0.6, decay: 0.08 });
-        note(t + 0.09, dest, start, { type: "triangle", freq: 1319, peak: 0.6, decay: 0.15 });
-      });
-    },
-    defused(params) { // it runs down, then a settled chord
-      voice(params, 1.2, (t, dest, start) => {
-        note(t, dest, start, { type: "sawtooth", freq: 620, to: 70, peak: 0.16, attack: 0.01, decay: 0.38 });
-        for (const freq of [523, 784, 1047]) note(t + 0.3, dest, start, { type: "triangle", freq, peak: 0.26, attack: 0.012, decay: 0.75 });
-      });
-    },
+    defusehalf: (params) => latch(params, 0.06),
+    defused: (params) => latch(params, 0.2),
     blast(params) {
       voice(params, 2.2, (t, dest, start) => {
         noiseBurst(t, dest, start, { type: "highpass", freq: 1200, peak: 0.35, attack: 0.001, decay: 0.12 });
@@ -621,7 +583,7 @@ export function createAudio({ storage, root }) {
       });
     },
   };
-  const pieces = { context: () => ctx, voice, noiseSource, thump, noiseBurst, click, ringing, note };
+  const pieces = { context: () => ctx, voice, clip, layered, thump, noiseBurst };
   Object.assign(synth, agentSynth(pieces));
   const loops = new AgentLoops(pieces, () => master);
 

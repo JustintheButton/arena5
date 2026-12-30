@@ -1,7 +1,8 @@
 // What Ascent itself has for people to use (the engine's doors.cpp, hello.map.doors and hello.map.orbs): two doors that come
 // down from above, each with a switch, and the two ultimate orbs. Where a door stands and how whole it is comes with every
 // snap, as a thing (agents.js thingsOf): owner says which door, radius how far it is down, hp its health of 500. And the plates
-// on two of its walls (hello.map.panels, things "panel"): there until they are shot to pieces.
+// on two of its walls (hello.map.panels, things "panel"): there until they are shot to pieces. And the window's pane
+// (hello.map.glass, things "glass"): whole until something goes through it, then shards.
 import * as THREE from "../vendor/three.module.js";
 import { agentRow, droneOf, thingsOf } from "./agents.js";
 import { floorHeight } from "./deathpose.js";
@@ -9,6 +10,8 @@ import { BLACK, Pieces, STEEL } from "./weaponmodels.js";
 
 export const DOOR_HP = 500;
 export const PANEL_HP = 400;
+const SHARDS = 90;
+const SHARD_TIME = 1.1; // seconds they fly and lie
 const PANEL_HIGH = 3.2; // metres of it drawn, from the floor; it is as high as its wall
 const REACH = 2.4; // the engine's USE_REACH and USE_VIEW: how near one stands, how straight one looks at it
 const VIEW = 0.8;
@@ -139,6 +142,28 @@ function starShape() {
   return g;
 }
 
+/** The pane, `w` wide and `h` high about its middle: clear glass that catches the light in two slanting bands. */
+function paneMesh(w, h) {
+  const at = new THREE.Group();
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: 0xcfe9ee, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false }));
+  const band = (x, wide, light) => {
+    const lean = 0.35 * h, [l, r] = [-w / 2, w / 2], clip = (v) => Math.max(l, Math.min(r, v));
+    const p = [[clip(x), -h / 2], [clip(x + wide), -h / 2], [clip(x + wide + lean), h / 2], [clip(x + lean), h / 2]];
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute([0, 1, 2, 0, 2, 3].flatMap((k) => [p[k][0], p[k][1], 0.004]), 3));
+    return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: light, side: THREE.DoubleSide, depthWrite: false }));
+  };
+  at.add(sheet, band(-0.42 * w, 0.2 * w, 0.13), band(-0.12 * w, 0.07 * w, 0.1));
+  return at;
+}
+
+/** Where shard k of a broken pane is t seconds after: out to both sides, down, and on the floor `drop` metres below the middle. */
+export function shardAt(k, t, w, h, drop) {
+  const r = (n) => { const v = Math.sin(127.1 * k + 311.7 * n) * 43758.5453; return v - Math.floor(v); };
+  const [x, y, away] = [(r(1) - 0.5) * w, (r(2) - 0.5) * h, (r(3) - 0.5) * 4];
+  return [x + (r(4) - 0.5) * 1.2 * t, Math.max(0.02 - drop, y + (r(5) - 0.3) * 1.5 * t - 9.8 * t * t), away * Math.min(t, 0.6)];
+}
+
 export class DoorsView {
   constructor(scene) {
     this.root = new THREE.Group();
@@ -146,6 +171,8 @@ export class DoorsView {
     this.doors = [];
     this.orbs = [];
     this.panels = [];
+    this.panes = [];
+    this.bit = new THREE.Object3D();
     this.time = 0;
   }
 
@@ -155,6 +182,7 @@ export class DoorsView {
     this.doors = [];
     this.orbs = [];
     this.panels = [];
+    this.panes = [];
   }
 
   /** hello: the server's; without map.doors there is nothing to draw. */
@@ -173,6 +201,22 @@ export class DoorsView {
       plate.castShadow = plate.receiveShadow = true;
       this.root.add(plate);
       this.panels.push(plate);
+    }
+    for (const p of hello.map.glass ?? []) {
+      const [dx, dz] = [p.max[0] - p.min[0], p.max[2] - p.min[2]];
+      const w = Math.max(dx, dz), h = p.max[1] - p.min[1];
+      const at = new THREE.Group();
+      at.position.set((p.min[0] + p.max[0]) / 2, (p.min[1] + p.max[1]) / 2, (p.min[2] + p.max[2]) / 2);
+      if (dz > dx) at.rotation.y = Math.PI / 2;
+      const dark = new THREE.MeshLambertMaterial({ color: 0x3a3f45 });
+      const bar = (bw, bh, x, y) => { const m = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.12), dark); m.position.set(x, y, 0); m.castShadow = true; return m; };
+      const pane = paneMesh(w, h);
+      const bits = new THREE.InstancedMesh(new THREE.CircleGeometry(0.07, 3), new THREE.MeshBasicMaterial({ color: 0xe4f6fa, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }), SHARDS);
+      bits.visible = false;
+      bits.frustumCulled = false;
+      at.add(bar(w, 0.07, 0, h / 2), bar(0.06, h, -w / 2, 0), bar(0.06, h, w / 2, 0), pane, bits);
+      this.root.add(at);
+      this.panes.push({ pane, bits, w, h, whole: null, since: SHARD_TIME });
     }
     for (const d of hello.map.doors ?? []) {
       const [dx, dz] = [d.max[0] - d.min[0], d.max[2] - d.min[2]];
@@ -220,6 +264,26 @@ export class DoorsView {
       const hp = plates.find((t) => t.owner === k)?.hp ?? 0;
       plate.visible = hp > 0;
       plate.material.color.setScalar(0.45 + 0.55 * Math.min(1, hp / PANEL_HP)); // darker the more it took
+    });
+    const panes = this.panes.length ? thingsOf(frame, this.hello.agents, "glass") : [];
+    this.panes.forEach((p, k) => {
+      const whole = panes.some((t) => t.owner === k);
+      if (p.whole && !whole) p.since = 0;
+      if (whole) p.since = SHARD_TIME;
+      p.whole = whole;
+      p.pane.visible = whole;
+      p.bits.visible = p.since < SHARD_TIME;
+      if (!p.bits.visible) return;
+      p.since += dt;
+      for (let j = 0; j < SHARDS; j++) {
+        this.bit.position.set(...shardAt(j, p.since, p.w, p.h, p.h / 2));
+        this.bit.rotation.set(j + 7 * p.since, 2 * j + 5 * p.since, j);
+        this.bit.scale.setScalar(0.5 + (j % 7) / 5);
+        this.bit.updateMatrix();
+        p.bits.setMatrixAt(j, this.bit.matrix);
+      }
+      p.bits.instanceMatrix.needsUpdate = true;
+      p.bits.material.opacity = 0.6 * Math.min(1, 3 * (1 - p.since / SHARD_TIME));
     });
     const now = doorsNow(frame, this.hello);
     this.doors.forEach((d, k) => {
