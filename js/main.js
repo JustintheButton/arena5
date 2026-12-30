@@ -30,7 +30,7 @@ import { ArmedFigure } from "./armedfigure.js";
 import { ViewModel } from "./viewmodel.js";
 import { Bursts, shotBoxes, wallsPassed } from "./bursts.js";
 import { KNIFE, SIDEARM, drawnWeapons, gunOf, heldBy, isScope, silentHeard, weaponRule, weaponsOf, weaponsWith } from "./weapons.js";
-import { Effects, WHITE_OUT_FADE, WhiteOut } from "./effects.js";
+import { Effects, WHITE_OUT_FADE, WhiteOut, spotOf } from "./effects.js";
 import { CameraRig, isFirstPerson } from "./cameras.js";
 import { followSlot, parseCamera, slotForKey, turnTo } from "./camview.js";
 import { Hud } from "./hud.js";
@@ -64,7 +64,10 @@ import { abilitiesOf, blindsUntilEnd, flashPoint, isBlind, sightClear, smokePoin
 import { charsOf, hasStatus, outlineShown, pendingLine, playerChars, previewGhost, refusalLine } from "./chars.js";
 import { CharsView } from "./charsview.js";
 import { AGENT_NAMES, abilityOf, agentRow, agentsOf, droneOf, thingsOf, touched } from "./agents.js";
-import { AgentBar } from "./agentbar.js";
+import { AgentBar, LATE, runView } from "./agentbar.js";
+import { KillBanner, KillCount } from "./killbanner.js";
+import { Caught, Marks, blindFor, marksOf } from "./marks.js";
+import { DeviceKnown, cloudsOf, sees } from "./mapsight.js";
 import { TacticalHud, displayRow } from "./tacticalhud.js";
 import { crosshairRows, openCrosshair } from "./crosshair.js";
 import { AgentsView } from "./agentsview.js";
@@ -133,6 +136,7 @@ let agentSounds = null;
 let droneEye = null; // where the drone's picture is taken from, eased between two snaps
 const whiteOut = new WhiteOut({ after: canvas }); // a blind player's white screen, under the HUD
 let blindShown = 0; // the white-out's opacity on screen (for tests)
+let blindLeft = 0; // seconds the player could not see for in the last frame drawn
 const hud = new Hud();
 hud.friends = friends;
 let agentBar = null; // their keys at the foot of the picture
@@ -255,6 +259,12 @@ const killcam = friends
     })
   : null;
 const minimap = friends ? new Minimap(document.getElementById("hud")) : null;
+const marks = new Marks(document.getElementById("hud")); // names over mates, a closed eye over whoever cannot see
+const killBanner = new KillBanner(document.getElementById("hud"));
+let killCount = null; // the player's kills this round, for the banner and its sound
+let caught = null; // whom their flashes catch
+let deviceKnown = null; // whether they may know where the planted device is
+let ticked = null; // Run it Back's last second heard
 const board = friends ? new Scoreboard(document.getElementById("hud"))
   : feedName === "live" && !bare ? new Scoreboard(document.getElementById("hud"), { assists: true, names: ["Orange", "Blue"] }) : null;
 for (const [type, skips] of [["mousedown", () => true], ["keydown", (e) => e.code === "Space"]]) {
@@ -274,6 +284,7 @@ const play = wantsPlay
       binds,
       onBinds: () => { if (hello) hud.showControls(hello); },
       quiet: friends,
+      runsOn: friends,
       onBoard: (on) => {
         board?.show(on && !matchOver);
         tactical?.showBoard(on && !matchOver);
@@ -437,6 +448,12 @@ function begin(h) {
   objective = objectiveOf(h);
   deviceSounds = objective ? new DeviceSounds(objective, h.tick_rate) : null;
   roundEndSeen = null;
+  const playing = Number.isInteger(h.you) && h.mode === "play";
+  killCount = playing ? new KillCount(h, h.you) : null;
+  caught = new Caught();
+  deviceKnown = objective ? new DeviceKnown(h) : null;
+  killBanner.clear();
+  marks.clear();
   weapons = drawnWeapons(h, friends);
   gunMenu.setup(h);
   phaseShown = null;
@@ -808,7 +825,10 @@ function draw(frame, dt, now, replay = null) {
     }
   }
   if (agentSounds) audio?.agents(agentSounds.update(frame), listener, fpSlot);
-  for (const s of deviceSounds?.update(frame) ?? []) audio?.play(s, listener, fpSlot !== null && s.source === fpSlot);
+  for (const s of deviceSounds?.update(frame) ?? []) {
+    const heard = deviceHeard(s, frame, listener);
+    if (heard) audio?.play(heard, listener, fpSlot !== null && s.source === fpSlot);
+  }
   syncDebug();
   const stale = debugMsg !== null && isStale(debugMsg.tick, frame.tick);
   ghosts.update(debugOn && debugMsg && !stale ? debugMsg.believed : null, frame.players);
@@ -818,6 +838,7 @@ function draw(frame, dt, now, replay = null) {
   }
   effects.setRingsVisible(fpSlot === null);
   effects.update(dt, rig.camera.position);
+  blindness(frame);
   if (weapons) {
     drawHands(frame, fpSlot, own, dt, replay);
     bursts.update(dt, rig.camera);
@@ -857,7 +878,9 @@ function draw(frame, dt, now, replay = null) {
     useLine.update(flying ?? (objectiveState?.prompt ? null : useHint(frame, hello, fpSlot)), keyFor(flying ? "ability1" : "use"));
   } else useLine.update(null);
   hud.update(frame, fpSlot, isFirstPerson(rig.mode) ? rig.mode : null, now, objectiveState);
-  minimap?.update(frame, fpSlot);
+  minimap?.update(frame, fpSlot, deviceKnown?.update(frame, play?.slot ?? null) ?? true);
+  drawMarks(frame, own, now);
+  runClock(own ? runView(agentRow(frame, play.slot)) : null);
   tactical?.update(frame, fpSlot, { held: own ? play.ability?.index ?? null : null, tally: board?.tally ?? null, story: hud.story });
   board?.update(frame);
   const held = own ? play.placing() : null;
@@ -1005,6 +1028,23 @@ function defuseShown(frame, reason) {
   return Math.max(...o.use);
 }
 
+const BEEP_HEARD = 40; // m: how far a defender hears a device nobody of theirs has found
+
+/** A sound of the device as the player may hear it: for a defender the plant is told without a direction, and its beep only near by. */
+function deviceHeard(s, frame, listener) {
+  if (s.source !== -1 || !play || play.slot === null || frame.phase !== PHASE_LIVE || playTeam() === frame.objective?.attacker) return s;
+  if (s.kind === "planted") return { ...s, pos: [...listener.pos] };
+  const far = Math.hypot(...s.pos.map((v, k) => v - listener.pos[k]));
+  return far > BEEP_HEARD && (s.kind === "beep" || s.kind === "beeplast" || s.kind === "defusehalf") ? null : s;
+}
+
+/** Run it Back's last seconds are heard, one tick a second. */
+function runClock(run) {
+  const second = run?.kind === "runs" && run.late ? Math.ceil(Number(run.text)) : null;
+  if (second !== null && second !== ticked && second > 0 && second <= LATE) audio?.tick(second === 1);
+  ticked = second;
+}
+
 /** Whether the page plays the sounds of the hands on screen: the player's own, or those of whom a spectator follows. */
 function handsHeard(fpSlot, replay) {
   if (replay || fpSlot === null) return false;
@@ -1085,9 +1125,10 @@ function drawHands(frame, fpSlot, own, dt, replay) {
     if (held && !agentHands.holding) hands.raise(); // the gun comes up again once the ability has left the hand
   }
   hud.crosshair.classList.toggle("sights", Boolean(own) && sights.up > 0.5);
-  const scoped = Boolean(own) && isScope(sights.rule) && sights.up > 0.7;
+  // Behind the white of a flash there is no scope to see: it comes back with the picture.
+  const scoped = Boolean(own) && isScope(sights.rule) && sights.up > 0.7 && blindShown === 0;
   if (scope.hidden === scoped) scope.hidden = !scoped;
-  if (scoped) hands.gun.visible = hands.handL.visible = hands.armR.visible = hands.armL.visible = false; // the eye is at the glass
+  if (scoped || (own && isScope(sights.rule) && sights.up > 0.7)) hands.gun.visible = hands.handL.visible = hands.armR.visible = hands.armL.visible = false; // the eye is at the glass
   gunMenu.update(Boolean(own) && play.canChoose, Boolean(own) && play.choosing, frame.guns?.[fpSlot]);
   if (audio && handsHeard(fpSlot, replay)) for (const cue of hands.cues) audio.hands(cue);
 }
@@ -1138,11 +1179,50 @@ function drawAbilities(frame, own) {
     facing: rig.camera.quaternion, time: frame.renderTick / hello.tick_rate,
   });
   for (const at of abilityView.popped) bursts.pop(at);
+}
+
+/** The white-out of a player who cannot see, and on it where the flash went off. */
+function blindness(frame) {
+  if (!abilitiesOf(hello)) return;
   const slot = play && play.slot !== null ? play.slot : null;
   const shown = slot !== null && play.active && frame.phase === PHASE_LIVE && Boolean(frame.players[slot]?.alive);
   // Under the third flash rule's flash_blind_mode 1 the white-out clears on the tick the flash ends (no fade).
   const fade = blindsUntilEnd(abilitiesOf(hello)) ? 0 : WHITE_OUT_FADE;
+  const left = shown ? frame.abilities?.players?.[slot]?.[2] ?? 0 : 0;
+  if (left > blindLeft + 0.1) whiteOut.mark(flashPlace(frame, slot)); // a flash has just caught them
+  blindLeft = left;
   blindShown = whiteOut.update({ shown, blind: shown && isBlind(frame, slot, PHASE_LIVE), fade }, frame.renderTick / hello.tick_rate);
+}
+
+/** Where on the screen the newest flash went off (effects.js spotOf), or null. */
+function flashPlace(frame, slot) {
+  const flashes = agents ? thingsOf(frame, agents, "flashed").filter((t) => t.state === 0) : [];
+  const event = frame.events.find((e) => e.e === "blind" && e.target === slot);
+  const at = flashes.length ? flashes.reduce((a, b) => (b.age < a.age ? b : a)).pos : event?.pos;
+  if (!at) return null;
+  rig.camera.updateMatrixWorld();
+  vec3.set(at[0], at[1], at[2]).applyMatrix4(rig.camera.matrixWorldInverse);
+  const ahead = vec3.z < 0;
+  vec3.applyMatrix4(rig.camera.projectionMatrix);
+  return spotOf({ x: vec3.x, y: vec3.y, ahead });
+}
+
+/** Through the player's own eyes: names over mates, a closed eye over enemies in sight who cannot see, and whom a flash of theirs caught. */
+function drawMarks(frame, own, now) {
+  if (!own || !friends) return marks.clear();
+  const slot = play.slot;
+  const eye = rig.camera.position;
+  rig.camera.getWorldDirection(vec3);
+  const clouds = cloudsOf(frame, agents);
+  const fov = hello.rules.hfov_deg ?? 103;
+  const me = { ...frame.players[slot], yaw: play.view().yaw };
+  const list = blindShown > 0 ? [] : marksOf(frame, hello.slots.map((s) => s.name), slot, {
+    eye: eye.toArray(), dir: vec3.toArray(), team: (i) => hello.slots[i].team, seen: (i) => sees(hello.map, hello.body, fov, me, frame.players[i], clouds),
+  });
+  marks.update(list, (i) => labelAt(frame.players[i]));
+  const foes = frame.players.map((_, i) => i).filter((i) => hello.slots[i].team !== hello.slots[slot].team);
+  const mine = agents ? [...thingsOf(frame, agents, "flashed"), ...thingsOf(frame, agents, "curveball"), ...thingsOf(frame, agents, "paranoia")].filter((t) => t.owner === slot).length : 0;
+  marks.flashed(caught?.note(frame, foes, mine, hello.tick_rate) ?? 0, now);
 }
 
 /** Screen position just above a player's head, or null when off screen. */
@@ -1173,6 +1253,10 @@ function loop() {
   }
 
   const frame = timeline ? timeline.sample(now) : null;
+  if (frame && killCount) for (const kill of killCount.note(frame)) { // before anything else: it is told with the shot itself
+    killBanner.show(kill);
+    audio?.kill(kill);
+  }
   if (frame && killcam) {
     frame.events.unshift(...missed.events.splice(0));
     frame.sounds.unshift(...missed.sounds.splice(0));

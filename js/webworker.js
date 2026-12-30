@@ -50,9 +50,13 @@ async function start({ kind, map, seed, agent }) {
       done += due;
       const t = performance.now();
       const text = page.ticks(Math.min(due, MOST));
-      const record = page.record(); // before the text: the page stops this worker at the match's end
+      // The picture first: the match so far takes a while to pack. But at the match's end the page stops this worker with the text.
+      const last = text.includes('"t":"match_over"');
+      const send = () => text && postMessage({ text, took: performance.now() - t, ticks: Math.min(due, MOST) });
+      if (!last) send();
+      const record = page.record();
       if (record) postMessage({ record });
-      if (text) postMessage({ text, took: performance.now() - t, ticks: Math.min(due, MOST) });
+      if (last) send();
     }
     setTimeout(pump, Math.max(1, begun + ((done + 1) * 1000) / RATE - performance.now()));
   };

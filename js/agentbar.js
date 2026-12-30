@@ -30,10 +30,24 @@ export function statesOf(row, hit) {
   if (hit.outlined) out.push(["They see you", null]);
   if (hit.healing > 0) out.push(["Healing", null]);
   if (row?.armed > 0) out.push([row.dashReady ? "Dash ready" : "Getting ready", row.armed]);
-  if (row?.mode === 3) out.push(["Run it Back", row.modeLeft]);
   if (row?.mode === 2) out.push(["Hunter's Fury", row.modeLeft]);
   return out;
 }
+
+const RUN_TIME = 10, RUN_BACK = 2.4; // seconds (core agents.h)
+export const LATE = 3; // the last seconds of Run it Back: red, and heard
+
+/**
+ * Run it Back's own clock: {kind: "runs" (how long it still lasts) or "back" (he stands at his marker and cannot act yet), text,
+ * share (0 to 1 of the time left), late}, or null.
+ */
+export function runView(row) {
+  if (row?.agent !== PHOENIX) return null;
+  if (row.mode === 3) return { kind: "runs", text: Math.max(0, row.modeLeft).toFixed(1), share: Math.min(1, row.modeLeft / RUN_TIME), late: row.modeLeft <= LATE };
+  if (row.safe && row.lock > 0) return { kind: "back", text: row.lock.toFixed(1), share: Math.min(1, row.lock / RUN_BACK), late: false };
+  return null;
+}
+const PHOENIX = 4;
 
 function el(tag, className, ...inside) {
   const e = document.createElement(tag);
@@ -55,7 +69,12 @@ export class AgentBar {
       const box = el("div", "ag-cell", left, art, key);
       return { box, art, left, key };
     });
-    this.root.append(this.states, el("div", "ag-row", ...this.cells.map((c) => c.box)));
+    this.runTime = el("b", "");
+    this.runWord = el("span", "");
+    this.runFill = el("i", "");
+    this.run = el("div", "ag-run", this.runWord, this.runTime, el("span", "ag-run-line", this.runFill));
+    this.run.hidden = true;
+    this.root.append(this.run, this.states, el("div", "ag-row", ...this.cells.map((c) => c.box)));
     this.aim = el("div", ""); // under the crosshair
     this.aim.id = "agentaim";
     this.draw = el("i", "");
@@ -98,7 +117,20 @@ export class AgentBar {
     if (this.changed("states", states.map(([w, s]) => `${w}${s === null ? "" : Math.ceil(10 * s)}`).join("|"))) {
       this.states.replaceChildren(...states.map(([word, s]) => el("span", "", word, ...(s === null ? [] : [el("b", "", s >= 10 ? String(Math.ceil(s)) : s.toFixed(1))]))));
     }
+    this.updateRun(runView(row));
     this.updateAim(row, keys);
+  }
+
+  updateRun(view) {
+    if (this.changed("run", view?.kind ?? null)) {
+      this.run.hidden = view === null;
+      this.run.dataset.kind = view?.kind ?? "";
+      this.runWord.textContent = view?.kind === "back" ? "Coming back" : "Run it Back";
+    }
+    if (!view) return;
+    if (this.changed("runtext", view.text)) this.runTime.textContent = view.text;
+    if (this.changed("runlate", view.late)) this.run.classList.toggle("late", view.late);
+    this.runFill.style.transform = `scaleX(${view.share.toFixed(3)})`;
   }
 
   setAgent(row) {

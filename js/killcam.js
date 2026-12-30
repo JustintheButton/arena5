@@ -8,6 +8,7 @@
 import * as THREE from "../vendor/three.module.js";
 import { icon } from "./icons.js";
 import { animate } from "./motion.js";
+import { floorHeight } from "./deathpose.js";
 import { killOf, weaponLine } from "./moments.js";
 import { PHASE_ROUND_OVER } from "./protocol.js";
 
@@ -35,6 +36,14 @@ export function checkKillcam(msg, players) {
 /** What the killer knew at a tick: "sees", "remembers" (its team saw them before) or "nothing". */
 function stateOf([, sees, at]) {
   return sees ? "sees" : at ? "remembers" : "nothing";
+}
+
+/**
+ * How high the figure stands that shows where the killer last knew the player: on the floor there. Their team remembers a place on
+ * the map without a height, so it is the highest floor not above the one the player is on, a step or two allowed.
+ */
+export function ghostHeight(hello, at, y) {
+  return floorHeight(hello.map.boxes, at[0], at[2], y + 1.2) + hello.body.stand_height / 2;
 }
 
 /** The killer's decision that held at `tick`: {state, at, age}. Before the first one nothing is known. */
@@ -240,7 +249,7 @@ export class KillCam {
     this.head.style.transform = `translateX(${(100 * at).toFixed(2)}%)`;
     const ghost = !done && known.state === "remembers";
     this.ghost.visible = ghost;
-    if (ghost) this.ghost.position.set(known.at[0], this.hello.body.stand_height / 2, known.at[2]);
+    if (ghost) this.ghost.position.set(known.at[0], ghostHeight(this.hello, known.at, frame.players[on.msg.victim].pos[1]), known.at[2]);
     return { frame, killer: on.msg.killer, victim: on.msg.victim, dt: (on.clock - before) / on.plan.rate };
   }
 

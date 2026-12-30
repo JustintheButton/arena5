@@ -76,7 +76,42 @@ export function sees(map, body, fov, p, other, clouds, near = null) {
   return [head, chest].some((at) => sightClear(map, eye, at) && !clouds.some((c) => clouded(eye, at, c)));
 }
 
+/** Whether a flash has a player all white now. */
+const blinded = (frame, i) => (frame.abilities?.players?.[i]?.[2] ?? 0) > 0;
+
 const NEAR = 5; // metres: about what a nearsighted player still makes out
+
+/**
+ * Whether the player may be told where the planted device is. The attackers know, and so does somebody only watching; a
+ * defender not before they or a living team-mate have had it in sight this round. Its light and its beep stay in the world.
+ */
+export class DeviceKnown {
+  constructor(hello) {
+    this.hello = hello;
+    this.fov = hello.rules.hfov_deg ?? 103;
+    this.round = null;
+    this.found = false;
+  }
+
+  /** slot: whose eyes, or null for somebody who only watches. */
+  update(frame, slot) {
+    const o = frame.objective;
+    const { hello } = this;
+    const round = `${frame.score}`;
+    if (round !== this.round || !o?.planted) {
+      this.round = round;
+      this.found = false;
+    }
+    if (!o?.planted || !o.device) return false;
+    if (slot === null || slot === undefined || teamOf(hello, slot) === o.attacker) return true;
+    if (this.found) return true;
+    const clouds = cloudsOf(frame, hello.agents);
+    const lying = { pos: o.device, crouch: 1 }; // seen as something of about a crouching player's height is
+    this.found = frame.players.some((p, i) => p.alive && teamOf(hello, i) === teamOf(hello, slot) && !blinded(frame, i)
+      && sees(hello.map, hello.body, this.fov, p, lying, clouds, touched(frame, i).near > 0 ? NEAR : null));
+    return this.found;
+  }
+}
 
 export class TeamSight {
   constructor(hello) {
@@ -143,7 +178,7 @@ export class TeamSight {
     const { hello } = this;
     const p = frame.players[i];
     const eye = eyeOf(p, hello.body);
-    const near = touched(frame, i).near > 0 ? NEAR : null;
+    const near = blinded(frame, i) ? 0 : touched(frame, i).near > 0 ? NEAR : null; // all white: they see nobody
     const enemies = new Set();
     frame.players.forEach((other, k) => {
       if (other.alive && teamOf(hello, k) !== team && sees(hello.map, hello.body, this.fov, p, other, this.clouds, near)) enemies.add(k);

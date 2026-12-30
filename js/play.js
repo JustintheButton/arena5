@@ -10,6 +10,7 @@
 //   options.settingsExtras  elements appended to the settings box (the audio volume row)
 //   options.now      () -> milliseconds; defaults to performance.now
 //   options.quiet    few words on the picture (a friends match): whom a player who is out watches, by name alone
+//   options.runsOn   the pause after a round goes on for the player (a friends match): they look about and change weapons in it
 //   options.onLock   onLock(locked): called when the mouse is taken or let go (a friends match pauses with it)
 //   controller: onHello, onSnap, active, slot, view(), watching(), placing(), wantedWeapon(), feedMouse, setHeld,
 //     pressPlace, releasePlace, wheelPlace, cancelPlace, pressWeapon, wheelWeapon, setHint, dispose
@@ -57,6 +58,7 @@ const WEAPON_HINT = "1 rifle, 2 sidearm, 3 knife, or turn the wheel";
 
 const ZERO_KEYS = [0, 0, 0, 0, 0, 0, 0, 0];
 const FIRE_KEY = 5; // the fire key's place among the eight: the right button goes there too, in a game with a use for it
+const RUN_IT_BACK = 3; // an agent row's mode (core agents.h MODE_RUN)
 const RELOAD_KEY = 6; // the reload key's place among the eight: a switch goes there too
 
 function clamp(v, lo, hi) {
@@ -104,6 +106,7 @@ export function createPlay(options) {
   let timer = null;
   let takenTimer = null;
   let disposed = false;
+  let ran = false; // the newest snap had the player in Run it Back
   let skipMove = false; // the first movement after a lock can be a spurious jump
   let abilities = null; // the hello's abilities (the smoke and the flash on), else null
   const placer = new Placer(PLACE_DISTANCES, FIRST_DISTANCE);
@@ -238,6 +241,7 @@ export function createPlay(options) {
     lastKeys = id;
     lastSend = t;
     const msg = { t: "input", keys, dyaw, dpitch };
+    if (lastTick !== null) msg.seen = lastTick; // a turn made before the game itself turned the player is dropped there too
     // Only a game with the smoke and the flash gets a place, and only on the message that carries it.
     if (pendingPlace !== null && abilities && !dead) {
       msg.place = [placeNumber(pendingPlace.kind), pendingPlace.dist];
@@ -249,10 +253,15 @@ export function createPlay(options) {
     send(msg);
   }
 
+  /** Between two rounds of a game that stands still there: it ignores input, and the view holds still with it. */
+  function stands() {
+    return lastPhase === PHASE_ROUND_OVER && !options.runsOn;
+  }
+
   // ---- the three weapons ----
   /** 1, 2, 3 or the wheel: the switch goes out with the next message and stays in it until it is done. */
   function wantWeapon(id) {
-    if (!weapons || !playMode || dead || lastPhase === PHASE_ROUND_OVER) return;
+    if (!weapons || !playMode || dead || stands()) return;
     if (agents) abilityKeys.weapon(now()); // an ability in the hand, or its map, goes back
     if (smokeMap.isOpen) return;
     change.want(id, now());
@@ -337,8 +346,7 @@ export function createPlay(options) {
 
   // ---- input ----
   function onMouse(dx, dy) {
-    if (dead || !playMode) return;
-    if (lastPhase === PHASE_ROUND_OVER) return; // the game ignores input between rounds: the view holds still with it
+    if (dead || !playMode || stands()) return;
     if (smokeMap.isOpen) { // the hands are on the map: the view holds still
       smokeMap.move(dx, dy);
       drawMap();
@@ -623,6 +631,7 @@ export function createPlay(options) {
     // Every hello starts a fresh connection: nothing from the old one carries over.
     lastTick = null;
     lastPhase = null;
+    ran = false;
     dead = false;
     mate = null;
     pendingYaw = 0;
@@ -748,13 +757,17 @@ export function createPlay(options) {
       sights.seen({ stays: stays(), gun: snap.guns?.[slot]?.[0] ?? null, away, dashing: Boolean(agent?.dashing) });
       change.seen(p.weapon, t);
     }
+    if (newRound) change.reset();
+    const running = agents !== null && agentRow(snap, slot)?.mode === RUN_IT_BACK;
+    const returned = ran && !running; // back at his marker, looking where he looked when he set it
+    ran = running;
     const revived = dead;
     if (dead) {
       dead = false;
       mate = null;
       outLine.hidden = true;
     }
-    if (first || gap || newRound || revived) {
+    if (first || gap || newRound || revived || returned) {
       aim.reset(p.yaw, p.pitch);
       pendingYaw = 0;
       pendingPitch = 0;

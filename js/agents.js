@@ -30,6 +30,12 @@ export const AGENT_LINES = ["Fast: up, away and back again", "Finds them before 
 /** Each one's own colour, for what their abilities look like. */
 export const AGENT_COLORS = ["#a9d6e8", "#5aa2e6", "#8b7fd6", "#5fd3b4", "#f0893a"];
 
+/** The charges each one has when a round begins (core agents.cpp HANDS), C Q E; X goes by points. */
+export const CHARGES = [[2, 1, 1], [1, 2, 1], [2, 1, 2], [1, 2, 1], [1, 1, 2]];
+/** Two kills give Jett her Tailwind and Phoenix a Curveball back; the others' come back with time, or not. */
+export const KILLS_BACK = 2;
+export const backByKills = (agent, index) => index === 2 && (agent === 0 || agent === 4);
+
 const FIRST_WEAPON = 3; // an event's `weapon`: 0 to 2 the guns and the knife, then 4 an agent (core WEAPON_AGENT)
 
 /** The hello's agents, or null in any other game. */

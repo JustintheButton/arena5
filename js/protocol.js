@@ -89,7 +89,7 @@ export const WEAPON_RULES = {
 };
 export const WEAPON_EVENT_KINDS = ["swing"];
 const MAX_WEAPON = 2;
-const MAX_KILL_WEAPON = 23; // a shot's and a kill's: the agents' abilities after the three (js/agents.js abilityOf), then a fall
+const MAX_KILL_WEAPON = 28; // a shot's, a hit's and a kill's: the agents' abilities after the three (js/agents.js abilityOf), a fall (23), then the other guns (js/icons.js GUN_KINDS)
 const MAX_RELOAD_KEY = 4; // 0 nothing, 1 reload, 2 to 4 a switch
 
 const PLAYER_NUMBERS = [
@@ -617,7 +617,7 @@ function checkEvent(out, ev, name, players, abilities = false, weapons = false) 
     return;
   }
   if ((ev.e === "hit" || ev.e === "kill") && ev.wall !== undefined) bool(out, ev.wall, `${name}.wall`); // by a bullet through a wall
-  if (weapons && (ev.e === "shot" || ev.e === "kill")) int(out, ev.weapon, `${name}.weapon`, 0, MAX_KILL_WEAPON);
+  if (weapons && (ev.e === "shot" || ev.e === "kill" || (ev.e === "hit" && ev.weapon !== undefined))) int(out, ev.weapon, `${name}.weapon`, 0, MAX_KILL_WEAPON);
   switch (ev.e) {
     case "shot":
       slot(ev.actor, "actor");

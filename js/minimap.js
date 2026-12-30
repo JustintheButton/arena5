@@ -227,8 +227,8 @@ export class Minimap {
     g.restore();
   }
 
-  /** Draws a frame for the player in `slot`; null hides it. */
-  update(frame, slot) {
+  /** Draws a frame for the player in `slot`; null hides it. device: whether they may know where it is (mapsight.js DeviceKnown). */
+  update(frame, slot, device = true) {
     this.canvas.hidden = slot === null || !this.base;
     if (this.canvas.hidden) return;
     const tactical = tacticalOn();
@@ -252,7 +252,7 @@ export class Minimap {
     };
     if (tactical) this.drawSight(g, frame, slot);
     const o = frame.objective;
-    if (o?.planted && o.device) {
+    if (device && o?.planted && o.device) {
       const place = this.layout.at(o.device[0], o.device[2]);
       if (tactical) this.drawDevice(g, ...place);
       else dot(...place, 3.6, "#ff3b47");

@@ -1,7 +1,7 @@
 // The Tactical display's panels: the scoreboard while Tab is held, and the report of the round's fights while the player is
 // out. Both say only what this player may know: the counts of the server's "tally", the damage of the hits they made or
 // took; of the enemy no health, armour, weapon or place.
-import { AGENT_NAMES, agentRow } from "./agents.js";
+import { ABILITIES, AGENT_NAMES, abilityOf, agentRow } from "./agents.js";
 import { icon, weaponKind, WEAPON_NAMES } from "./icons.js";
 import { roundsOf } from "./moments.js";
 import { PHASE_ROUND_OVER, ZONE_HEAD, teamOf } from "./protocol.js";
@@ -14,12 +14,15 @@ function el(tag, className = "", ...inside) {
   return e;
 }
 
-/** What a hit was made with, from its frame: the gun that shot, the knife that swung, else null (an ability: only a kill names it). */
+/** What a hit was made with: what it says itself, else (an older recording) from its frame: the gun that shot, the knife that swung, or null. */
 export function hitWith(e, frame) {
+  if (e.weapon !== undefined) return weaponKind(e.weapon);
   const same = (kind) => frame.events.some((s) => s.e === kind && s.actor === e.actor && s.target === e.target);
   if (same("swing")) return "knife";
   return same("shot") ? weaponKind(frame.players[e.actor].weapon) : null;
 }
+
+const ABILITY_NAMES = new Map(ABILITIES.flat().map(([name, words]) => [name, words]));
 
 /** The fights of the round so far as the player had them. note() takes the frames in order, rows() says what to show. */
 export class RoundReport {
@@ -44,15 +47,16 @@ export class RoundReport {
     }
     for (const e of frame.events) {
       if (e.e !== "hit" && e.e !== "kill") continue;
-      const mine = e.actor === this.you;
-      if (mine === (e.target === this.you)) continue; // not the player's, or their own fire
+      const own = e.actor === this.you && e.target === this.you; // their own bolt or fire, or a fall
+      const mine = e.actor === this.you && !own;
+      if (!mine && e.target !== this.you) continue; // not the player's
       const other = mine ? e.target : e.actor;
       if (!Number.isInteger(other) || other < 0) continue;
       const f = this.fight(other);
       const side = mine ? f.dealt : f.taken;
       if (e.e === "hit") {
         side.damage += e.damage ?? 0;
-        side.hits++;
+        if (abilityOf(e.weapon) === null) side.hits++; // fire hurts many times a second: its damage says it
       } else {
         f[mine ? "killed" : "killer"] = true;
         if (!mine) f.head = e.zone === ZONE_HEAD;
@@ -66,7 +70,7 @@ export class RoundReport {
   rows() {
     const whole = (side) => ({ ...side, damage: Math.round(side.damage) });
     return [...this.fights.values()]
-      .map((f) => ({ ...f, name: this.hello.slots[f.slot].name, dealt: whole(f.dealt), taken: whole(f.taken) }))
+      .map((f) => ({ ...f, name: f.slot === this.you ? "Yourself" : this.hello.slots[f.slot].name, dealt: whole(f.dealt), taken: whole(f.taken) }))
       .sort((a, b) => Number(b.killer) - Number(a.killer) || b.dealt.damage + b.taken.damage - a.dealt.damage - a.taken.damage || a.slot - b.slot);
   }
 }
@@ -86,14 +90,15 @@ export class ReportPanel {
     this.root.hidden = key === "";
     if (!key) return;
     const line = (word, side) => [
-      el("span", "", word), el("span", "tc-with", ...side.with.map((w) => icon(w, WEAPON_NAMES[w]))),
-      el("b", "tc-damage", String(side.damage)), el("span", "tc-hits", side.hits === 1 ? "1 hit" : `${side.hits} hits`),
+      el("span", "", word), el("span", "tc-with", ...side.with.map((w) => icon(w, name(w)))),
+      el("b", "tc-damage", String(side.damage)), el("span", "tc-hits", side.hits === 1 ? "1 hit" : side.hits ? `${side.hits} hits` : ""),
     ];
+    const name = (w) => WEAPON_NAMES[w] ?? ABILITY_NAMES.get(w) ?? "";
     this.root.replaceChildren(el("h2", "", "This round"), ...rows.map((r) => el(
       "div", `tc-fight${r.killer ? " killer" : ""}`,
       el("b", "tc-foe", r.name),
-      el("span", "tc-how", ...(r.killer ? ["Killed you", ...(r.head ? [icon("headshot", "Headshot")] : [])] : r.killed ? ["You killed them"] : [])),
-      ...line("Given", r.dealt), ...line("Taken", r.taken),
+      el("span", "tc-how", ...(r.killer ? [r.name === "Yourself" ? "Your own doing" : "Killed you", ...(r.head ? [icon("headshot", "Headshot")] : [])] : r.killed ? ["You killed them"] : [])),
+      ...(r.name === "Yourself" ? [] : line("Given", r.dealt)), ...line("Taken", r.taken),
     )));
   }
 }

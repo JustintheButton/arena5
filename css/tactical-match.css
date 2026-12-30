@@ -165,3 +165,10 @@ body.tactical {
 .tc-rounds b.own { grid-area: 1 / 1; }
 .tc-rounds b.enemy { grid-area: 2 / 1; }
 .tc-round-list { grid-area: 1 / 2 / 3 / 3; margin: 0; }
+
+/* the kills that bring Tailwind or a Curveball back: how many of the two are done, over the ability's marks */
+.tc-cell { position: relative; }
+.tc-kills { position: absolute; left: 50%; top: calc(var(--u) * -13); transform: translateX(-50%); padding: calc(var(--u) * 2) calc(var(--u) * 5); background: rgba(12, 13, 15, 0.6); color: #fff; font-size: calc(var(--u) * 12); white-space: nowrap; }
+/* the report stands clear of five lines of the feed, and takes the place of the weapons' list while who lives on reads it */
+body.tactical { --tc-report-y: calc(var(--u) * 250); }
+.tactical #tactical:has(.tc-report:not([hidden])) .tc-guns { visibility: hidden; }

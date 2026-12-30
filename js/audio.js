@@ -2,6 +2,7 @@
 // fetched once the context exists; while a kind's have not come, or if they never do, a synthesised voice stands in. If Web
 // Audio is missing or fails, every method does nothing and the viewer stays silent.
 import { HAND_SOUNDS, RECORDINGS, cutoff, pickOther, recordingNames, roomShare, soundParams } from "./audiomath.js";
+import { playKill, playTick } from "./killsounds.js";
 import { AGENT_VOICES, AgentLoops, agentSoundParams, agentSynth } from "./agentsounds.js";
 
 const MAX_VOICES = 24;
@@ -652,6 +653,26 @@ export function createAudio({ storage, root }) {
     start(kind, { gain: HAND_SOUNDS[kind], pan: 0, brightness: 1 }, true);
   }
 
+  /** A kill of the player's own (killbanner.js KillCount's), and Run it Back's last seconds. */
+  function kill(what) {
+    extra("kill", () => playKill(pieces, what), what);
+  }
+
+  function tick(final) {
+    extra("runtick", () => playTick(pieces, final), { final });
+  }
+
+  function extra(kind, sound, what) {
+    if (failed || !ctx || ctx.state !== "running" || muted || volume === 0 || voices >= MAX_VOICES) return;
+    try {
+      sound();
+    } catch {
+      return;
+    }
+    played[kind] = (played[kind] ?? 0) + 1;
+    last = { kind, own: true, ...what };
+  }
+
   function start(kind, params, own, source = -1) {
     try {
       const stop = recorded(kind, params) || synth[kind](params);
@@ -677,6 +698,8 @@ export function createAudio({ storage, root }) {
     unlock,
     play,
     hands,
+    kill,
+    tick,
     agents,
     setMuted,
     toggleMute: () => setMuted(!muted),

@@ -288,6 +288,17 @@ export const WHITE_OUT_FADE = 0.2;
  * the opacity (fade: the seconds of the fade, WHITE_OUT_FADE unless given; 0 clears at once); the element, when
  * given, is a full-screen layer placed right after `after` (the canvas), so the HUD is drawn over it.
  */
+/**
+ * Where on the screen something is, as shares of it from the left and the top. at: its projected place {x, y} (-1 to 1) and
+ * whether it is ahead of the camera. What is outside the picture or behind is put on the edge, on its side (inside: false).
+ */
+export function spotOf({ x, y, ahead }) {
+  if (ahead && Math.abs(x) <= 1 && Math.abs(y) <= 1) return { x: (1 + x) / 2, y: (1 - y) / 2, inside: true };
+  const turn = ahead ? 1 : -1; // behind the camera a projection is mirrored
+  const far = Math.max(Math.abs(x), Math.abs(y)) || 1;
+  return { x: (1 + (turn * 0.96 * x) / far) / 2, y: (1 - (turn * 0.96 * y) / far) / 2, inside: false };
+}
+
 export class WhiteOut {
   constructor({ after = null } = {}) {
     this.element = null;
@@ -296,6 +307,9 @@ export class WhiteOut {
       e.className = "white-out";
       Object.assign(e.style, { position: "fixed", inset: "0", background: "#fff", pointerEvents: "none", opacity: "0" });
       e.hidden = true;
+      this.spot = document.createElement("i"); // where it went off, burnt into the picture
+      this.spot.hidden = true;
+      e.append(this.spot);
       after.after(e);
       this.element = e;
     }
@@ -308,6 +322,17 @@ export class WhiteOut {
     this.endedAt = null; // game time the last blindness ended, while fading
     this.opacity = 0;
     this.show(0);
+  }
+
+  /** Where the flash went off (spotOf), as seen when it did; null: not known. It stays there until the white is gone. */
+  mark(place) {
+    this.place = place;
+    if (!this.element) return;
+    this.spot.hidden = place === null;
+    if (!place) return;
+    this.spot.style.left = `${(100 * place.x).toFixed(1)}%`;
+    this.spot.style.top = `${(100 * place.y).toFixed(1)}%`;
+    this.spot.classList.toggle("edge", !place.inside);
   }
 
   update({ shown, blind, fade = WHITE_OUT_FADE }, time) {

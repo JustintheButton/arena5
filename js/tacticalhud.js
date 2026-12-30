@@ -3,14 +3,14 @@
 // The functions at the top are pure; TacticalHud builds its own layer and touches the DOM only where something changed.
 // Every number is the game's own state; what a player may not know (enemies' health, unseen enemies) is not here.
 // The kill feed, the banner and the plant and defuse bars stay js/hud.js's own; css/tactical.css dresses them.
-import { ABILITIES, AGENT_NAMES, agentRow, agentsOf } from "./agents.js";
+import { ABILITIES, AGENT_NAMES, CHARGES, KILLS_BACK, agentRow, agentsOf, backByKills } from "./agents.js";
 import { EMBLEMS } from "./emblems.js";
 import { handsView, LOW_HEALTH } from "./hands.js";
 import { icon, WEAPON_KINDS, WEAPON_NAMES } from "./icons.js";
 import { keyFor } from "./keybinds.js";
 import { ASCENT_PLACES } from "./ascentplaces.js";
 import { objectiveOf, sideOf, sitesOf } from "./objective.js";
-import { teamOf } from "./protocol.js";
+import { PHASE_ROUND_OVER, teamOf } from "./protocol.js";
 import { BoardPanel, ReportPanel, RoundReport } from "./tacticalpanels.js";
 
 const KEY = "arena.display";
@@ -56,19 +56,23 @@ export function placeAt(map, x, z) {
 export function kitKey(row, held = null) {
   if (!row) return "";
   const wait = row.charges[2] === 0 && row.back > 0 ? Math.ceil(row.back) : 0;
-  return `${row.agent}|${row.charges}|${row.points}/${row.cost}|${wait}|${row.mode !== 0}|${row.armed > 0}|${held ?? row.held}|${ACTIONS.map(keyFor)}`;
+  return `${row.agent}|${row.charges}|${row.points}/${row.cost}|${wait}|${row.kills}|${row.mode !== 0}|${row.armed > 0}|${held ?? row.held}|${ACTIONS.map(keyFor)}`;
 }
 
-/** The four abilities of a row (agents.js agentRow): {name, words, key, marks, of, last, ready, held, wait}. */
+/**
+ * The four abilities of a row (agents.js agentRow): {name, words, key, marks, of, last, ready, held, wait, kills}. kills: how many
+ * of the two that bring a charge back are done, while one is missing; null where kills bring none.
+ */
 export function abilityCells(row, held = null) {
   return ABILITIES[row.agent].map(([name, words], k) => {
     const last = k === 3;
     const marks = last ? Math.min(row.points, row.cost) : row.charges[k];
     return {
-      name, words, key: keyFor(ACTIONS[k]), marks, of: last ? row.cost : Math.max(marks, 1), last,
+      name, words, key: keyFor(ACTIONS[k]), marks, of: last ? row.cost : Math.max(marks, CHARGES[row.agent][k]), last,
       ready: last ? row.points >= row.cost || row.mode !== 0 : marks > 0 || (k === 2 && row.armed > 0),
       held: (held ?? (row.held >= 0 ? row.held : null)) === k,
       wait: k === 2 && marks === 0 && row.back > 0 ? Math.ceil(row.back) : null,
+      kills: backByKills(row.agent, k) && marks < CHARGES[row.agent][k] ? row.kills : null,
     };
   });
 }
@@ -188,7 +192,10 @@ export class TacticalHud {
     if (now === this.now && !frame.events.length) return;
     this.now = now;
     this.board.update(this.hello, this.agents, frame, { tally, story, you: this.you });
-    if (this.fights) this.report.show(frame.players[this.you].alive ? [] : this.fights.rows(), !frame.players[this.you].alive);
+    if (this.fights) {
+      const out = !frame.players[this.you].alive || frame.phase === PHASE_ROUND_OVER; // and for who lives on, once the round is over
+      this.report.show(out ? this.fights.rows() : [], out);
+    }
     const viewer = this.you ?? slot ?? 0;
     const team = teamOf(this.hello, viewer);
     if (this.changed("team", team)) this.setTeam(team);
@@ -281,6 +288,7 @@ export class TacticalHud {
     this.kit.replaceChildren(...cells.map((c) => el(
       "div", `tc-cell${c.ready ? "" : " spent"}${c.held ? " held" : ""}${c.last ? " last" : ""}`,
       icon(c.name, c.words),
+      ...(c.kills === null ? [] : [el("span", "tc-kills", `${c.kills}/${KILLS_BACK} kills`)]),
       c.wait === null ? el("span", "tc-marks", ...Array.from({ length: c.of }, (_, i) => el("i", i < c.marks ? "on" : ""))) : el("span", "tc-wait", String(c.wait)),
       el("kbd", "", c.key),
     )));

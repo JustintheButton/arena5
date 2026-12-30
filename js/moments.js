@@ -143,10 +143,10 @@ export class Moments {
     const { objective: ob } = this;
     const site = ob.sites.length > 1 ? siteIndexOf(ob.sites, frame.objective.device) : -1;
     const line = side === "attack" ? `Keep them off it for ${Math.round(ob.fuseTime)} seconds`
-      : side === "defend" ? `Get there and hold ${keyFor("use")} to defuse it` : `${Math.round(ob.fuseTime)} seconds to defuse it`;
+      : side === "defend" ? `Find it and hold ${keyFor("use")} to defuse it` : `${Math.round(ob.fuseTime)} seconds to defuse it`;
     return {
       key: `plant${frame.score.join()}`, kind: "plant", team: null,
-      title: site >= 0 ? `Planted on ${"AB"[site]}` : "Device planted", line, was: null,
+      title: site >= 0 && side !== "defend" ? `Planted on ${"AB"[site]}` : "Device planted", line, was: null,
     };
   }
 

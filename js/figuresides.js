@@ -1,15 +1,18 @@
 // The figures by side, while the page wears the tactical display (body.tactical). A townsperson (townsfolk.js) keeps their
-// own colours: the player's own side has a thin teal edge and a small mark over the head, the other side a thin red edge.
+// own colours: the player's own side has a teal edge and a mark over the head, the other side a red edge twice as wide, and both
+// a breath of that colour on the body where it turns away from the eye.
 // The plain figure of a game without kits is recoloured for the own side, as before. The edge is a second skin a pixel or
-// two wide behind the body. Edge and mark are tested against depth like the body: they never show anybody through a wall.
+// few wide behind the body, tested against depth like the body: it never shows anybody through a wall. The mark over a team-mate
+// does show through: where they are is no secret (the minimap has it).
 import * as THREE from "../vendor/three.module.js";
 import { TEAM } from "./weaponmodels.js";
 
 export const OWN = { main: 0x66cdb0, dark: 0x44967f };
-export const EDGE = 0xec5d5a;
-const WIDTH = 0.0017; // of the picture's height
+export const EDGE = 0xff2a36;
+const WIDTH = { own: 0.002, enemy: 0.0034 }; // of the picture's height
+const GLOW = { own: [0.1, 0.42, 0.34], enemy: [0.95, 0.06, 0.08] }; // on the body, towards its outline
 
-const edgeMaterial = (hex) => new THREE.ShaderMaterial({
+const edgeMaterial = (hex, width) => new THREE.ShaderMaterial({
   uniforms: { colour: { value: new THREE.Color(hex) } },
   vertexShader: `
 #include <common>
@@ -22,13 +25,13 @@ void main() {
   #include <skinnormal_vertex>
   #include <skinning_vertex>
   vec4 v = modelViewMatrix * vec4(transformed, 1.0);
-  v.xyz += normalize(normalMatrix * objectNormal) * ${(2 * WIDTH).toFixed(5)} * max(-v.z, 0.5) / projectionMatrix[1][1];
+  v.xyz += normalize(normalMatrix * objectNormal) * ${(2 * width).toFixed(5)} * max(-v.z, 0.5) / projectionMatrix[1][1];
   gl_Position = projectionMatrix * v;
 }`,
   fragmentShader: "uniform vec3 colour;\nvoid main() {\n  gl_FragColor = vec4(colour, 1.0);\n  #include <colorspace_fragment>\n}",
   side: THREE.BackSide,
 });
-const EDGES = { enemy: edgeMaterial(EDGE), own: edgeMaterial(OWN.main) };
+const EDGES = { enemy: edgeMaterial(EDGE, WIDTH.enemy), own: edgeMaterial(OWN.main, WIDTH.own) };
 
 // The mark: a small arrowhead pointing down at its player, turned to the eye, the same size near and far within limits.
 const MARK_ABOVE = 0.3; // m over the middle of the head
@@ -36,11 +39,14 @@ const markShape = new THREE.BufferGeometry();
 markShape.setAttribute("position", new THREE.Float32BufferAttribute([-1, 1, 0, 0, -0.5, 0, 0, 0.45, 0, 0, 0.45, 0, 0, -0.5, 0, 1, 1, 0], 3));
 markShape.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
 const markMaterial = new THREE.ShaderMaterial({
+  depthTest: false,
+  depthWrite: false,
+  transparent: true, // drawn after the walls, so that it stands over them
   uniforms: { colour: { value: new THREE.Color(OWN.main) } },
   vertexShader: `
 void main() {
   vec4 v = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-  float size = clamp(0.0075 * -v.z / projectionMatrix[1][1] * 2.0, 0.045, 0.3);
+  float size = clamp(0.0095 * -v.z / projectionMatrix[1][1] * 2.0, 0.055, 0.6);
   v.xy += position.xy * size + vec2(0.0, size * 0.5);
   gl_Position = projectionMatrix * v;
 }`,
@@ -68,10 +74,11 @@ export function closeNormals(geometry) {
 
 /** Readies an armed figure for setSide; before it is first drawn. */
 export function dressFigure(figure, team) {
-  const own = { value: 0 }, rim = { value: 0 };
+  const own = { value: 0 }, rim = { value: 0 }, glow = { value: new THREE.Color(0, 0, 0) };
   const uniforms = {
     sideOwn: own,
     folkRim: rim,
+    sideGlow: glow,
     sideFrom: { value: [TEAM[team].main, TEAM[team].dark].map((c) => new THREE.Color(c)) },
     sideTo: { value: [OWN.main, OWN.dark].map((c) => new THREE.Color(c)) },
   };
@@ -83,15 +90,16 @@ export function dressFigure(figure, team) {
         .replace("#include <color_vertex>", `#include <color_vertex>
 for (int i = 0; i < 2; i++) if (distance(color.rgb, sideFrom[i]) < 0.004) vColor.rgb = mix(vColor.rgb, sideTo[i], sideOwn);`);
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float folkRim;")
+        .replace("#include <common>", "#include <common>\nuniform float folkRim;\nuniform vec3 sideGlow;")
         .replace("#include <opaque_fragment>", `float folkEdge = 1.0 - max(dot(normalize(normal), normalize(vViewPosition)), 0.0);
 outgoingLight += folkRim * folkEdge * folkEdge * folkEdge * (0.35 * diffuseColor.rgb + vec3(0.10, 0.11, 0.13));
+outgoingLight = mix(outgoingLight, sideGlow, 0.75 * folkRim * step(0.001, dot(sideGlow, vec3(1.0))) * folkEdge * folkEdge);
 #include <opaque_fragment>`);
     };
     material.customProgramCacheKey = () => "figureSide";
   };
   dye(figure.material);
-  figure.sides = { own, rim, dye, team, now: "none", edges: null };
+  figure.sides = { own, rim, glow, dye, team, now: "none", edges: null };
 }
 
 /** The skins behind the body's parts, made once; the weapon has none, it changes its shape in the hands. */
@@ -123,6 +131,7 @@ function skins(figure) {
 function mark(figure) {
   const m = new THREE.Mesh(markShape, markMaterial);
   m.name = "mark";
+  m.renderOrder = 5;
   m.position.y = MARK_ABOVE;
   figure.head.add(m);
   return m;
@@ -136,6 +145,7 @@ export function setSide(figure, side) {
   s.now = side;
   s.folk = folk;
   s.rim.value = folk ? 1 : 0;
+  s.glow.value.setRGB(...(GLOW[side] ?? [0, 0, 0]));
   const edged = side === "enemy" || (side === "own" && folk);
   s.own.value = side === "own" && !folk ? 1 : 0;
   figure.discMaterial.color.setHex(side === "own" ? OWN.main : side === "enemy" && folk ? EDGE : TEAM[s.team].main);
