@@ -5,6 +5,7 @@
 import * as THREE from "../vendor/three.module.js";
 import { KIND, dressTown, planTown } from "./ascentartplan.js";
 import { flakes, groundPicture, paintedSky, townMaterial, townTextures } from "./ascentarttex.js";
+import { propModels, withoutProps } from "./ascentprops.js";
 import { placeLook } from "./placelook.js";
 
 // ==================================================== TUNE HERE ====================================================
@@ -196,9 +197,11 @@ export class ArtWorld {
   build(map, sites, group, outerSide) {
     const { look } = this;
     const { kinds } = placeLook(map);
-    const town = planTown(map, kinds, PAINTS);
+    const boxy = withoutProps(map, kinds); // the moped and the barrels have models of their own
+    group.add(propModels(map, kinds, look, SHADOW_LAYER));
+    const town = planTown(boxy.map, boxy.kinds, PAINTS);
     this.town = town;
-    const ornaments = dressTown(map, town, PAINTS, { icy: Boolean(look.snow) });
+    const ornaments = dressTown(boxy.map, town, PAINTS, { icy: Boolean(look.snow) });
     this.ground = groundPicture(map, TOWN.green);
     const roofs = map.boxes.filter((b) => b.min[1] > 2 && b.max[0] - b.min[0] > 2 && b.max[2] - b.min[2] > 2).map((b) => [b.min[0], b.min[2], b.max[0], b.max[2], b.min[1], 0.42]);
     roofs.push(...town.rooms.map((q) => [...q, 0.13])); // the rooms stay light enough to see an enemy in

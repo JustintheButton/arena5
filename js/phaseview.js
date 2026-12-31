@@ -152,7 +152,7 @@ const veilMaterial = () => new THREE.ShaderMaterial({
 // ---- who may be seen ----
 
 /** Whether the way from a to b (points) meets the box between them. */
-function meetsBox(a, b, min, max) {
+export function meetsBox(a, b, min, max) {
   let [near, end] = [0, 1];
   for (let k = 0; k < 3; k++) {
     const d = b[k] - a[k];
@@ -178,12 +178,25 @@ function meetsBall(a, b, at, r, hollow) {
   return hollow ? (p >= 0 && p <= 1) || (q >= 0 && q <= 1) : q >= 0 && p <= 1;
 }
 
+const ICE = { long: 2.6, thick: 1.5, cuts: 6 }; // a piece of Sage's wall (agents.h WALL_LONG, WALL_THICK, GADGET_BOXES)
+
+/** The boxes one piece of ice is to the game: one when it stands square to the map, else slices across it (agents.cpp agent_wall_boxes). */
+export function iceBoxes(t) {
+  const ux = Math.cos(t.yaw), uz = -Math.sin(t.yaw), ax = Math.abs(ux), az = Math.abs(uz);
+  const n = Math.min(ax, az) * ICE.long < 0.06 ? 1 : ICE.cuts, main = n === 1 ? 1 : Math.max(ax, az);
+  const along = (ICE.long / 2) * main / n, deep = ICE.thick / 2 / main, [hx, hz] = ax >= az ? [along, deep] : [deep, along];
+  return Array.from({ length: n }, (_, q) => {
+    const off = n === 1 ? 0 : ((q + 0.5) / n - 0.5) * ICE.long, x = t.pos[0] + ux * off, z = t.pos[2] + uz * off;
+    return [[x - hx, t.pos[1], z - hz], [x + hx, t.pos[1] + Math.max(t.radius, 0.01), z + hz]];
+  });
+}
+
 /** What stands in the way of sight besides the map: doors as far as they are down, ice, clouds, fire. */
 export function blockers(frame, hello) {
   const boxes = doorsNow(frame, hello).filter((d) => d.down > 0 && d.hp > 0).map((d) => [[d.box.min[0], d.box.max[1] - d.down, d.box.min[2]], d.box.max]);
   const balls = [];
   const flat = (t, half, high, low = 0) => boxes.push([[t.pos[0] - half, t.pos[1] - low, t.pos[2] - half], [t.pos[0] + half, t.pos[1] + high, t.pos[2] + half]]);
-  for (const t of thingsOf(frame, hello.agents, "ice")) flat(t, 1.3, t.radius); // as a square: too much rather than too little
+  for (const t of thingsOf(frame, hello.agents, "ice")) boxes.push(...iceBoxes(t));
   for (const t of thingsOf(frame, hello.agents, "flame")) flat(t, 0.6, t.hp, 0.5);
   for (const t of thingsOf(frame, hello.agents, "jett_cloud")) if (t.age >= -0.3) balls.push([t.pos, t.radius, false]);
   for (const t of thingsOf(frame, hello.agents, "dark_cloud")) if (t.age >= 0) balls.push([t.pos, t.radius, true]);

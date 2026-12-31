@@ -60,19 +60,19 @@ import { Minimap } from "./minimap.js";
 import { StepEase } from "./floorplan.js";
 import { Scoreboard, checkTally } from "./scoreboard.js";
 import { showResult } from "./matchover.js";
-import { abilitiesOf, blindsUntilEnd, flashPoint, isBlind, sightClear, smokePoint } from "./abilities.js";
+import { abilitiesOf, blindsUntilEnd, blindEyesOf, flashPoint, isBlind, sightClear, smokePoint } from "./abilities.js";
 import { charsOf, hasStatus, outlineShown, pendingLine, playerChars, previewGhost, refusalLine } from "./chars.js";
 import { CharsView } from "./charsview.js";
 import { AGENT_NAMES, abilityOf, agentRow, agentsOf, droneOf, thingsOf, touched } from "./agents.js";
 import { AgentBar, LATE, runView } from "./agentbar.js";
 import { KillBanner, KillCount } from "./killbanner.js";
 import { Caught, Marks, blindFor, marksOf } from "./marks.js";
-import { DeviceKnown, cloudsOf, sees } from "./mapsight.js";
+import { DeviceKnown, cloudsOf, sees, shutOff } from "./mapsight.js";
 import { TacticalHud, displayRow } from "./tacticalhud.js";
 import { crosshairRows, openCrosshair } from "./crosshair.js";
 import { AgentsView } from "./agentsview.js";
 import { AgentHands } from "./agenthands.js";
-import { DoorsView, UseHint, droneLine, useHint } from "./doors.js";
+import { DoorsView, UseHint, droneLine, orbTaken, useHint } from "./doors.js";
 import { keyFor } from "./keybinds.js";
 import { AgentSounds } from "./agentsounds.js";
 import { NearDark } from "./neardark.js";
@@ -137,6 +137,7 @@ let droneEye = null; // where the drone's picture is taken from, eased between t
 const whiteOut = new WhiteOut({ after: canvas }); // a blind player's white screen, under the HUD
 let blindShown = 0; // the white-out's opacity on screen (for tests)
 let blindLeft = 0; // seconds the player could not see for in the last frame drawn
+let blindEyes = null; // through whose eyes that was
 const hud = new Hud();
 hud.friends = friends;
 let agentBar = null; // their keys at the foot of the picture
@@ -811,6 +812,8 @@ function draw(frame, dt, now, replay = null) {
     const playSlot = play && play.slot !== null ? play.slot : null;
     objectiveState = objectiveHud(frame, objective, { fpSlot, playSlot, reason });
     if (playSlot !== null) play.setHint(playHint(objectiveState?.side?.side ?? null, objective.sites.length));
+    const orb = agents ? orbTaken(frame, hello, fpSlot) : null;
+    if (orb !== null) objectiveState = { ...objectiveState, progress: { label: "Taking the orb", value: orb, mark: null }, prompt: null };
   }
   const listener = rig.mode === "top"
     ? { pos: view.pos, yaw: 0, topDown: true }
@@ -838,7 +841,7 @@ function draw(frame, dt, now, replay = null) {
   }
   effects.setRingsVisible(fpSlot === null);
   effects.update(dt, rig.camera.position);
-  blindness(frame);
+  blindness(frame, replay ? null : fpSlot);
   if (weapons) {
     drawHands(frame, fpSlot, own, dt, replay);
     bursts.update(dt, rig.camera);
@@ -1115,7 +1118,7 @@ function drawHands(frame, fpSlot, own, dt, replay) {
   const using = frame.phase === PHASE_LIVE && frame.objective?.use[fpSlot] > 0;
   const map = Boolean(own && play.smokeMap);
   if (map) fitMapBoard();
-  const hold = map ? "map" : using ? (frame.objective.planted ? "defuse" : "plant") : null;
+  const hold = map ? "map" : using ? (frame.objective.planted ? "defuse" : "plant") : agents && orbTaken(frame, hello, fpSlot) !== null ? "orb" : null;
   hands.update(dt, hold, own ? play.placing()?.kind ?? null : null, rig.camera, own ? sights.up : 0);
   if (agents) {
     const mine = own ? play.ability : null;
@@ -1181,11 +1184,15 @@ function drawAbilities(frame, own) {
   for (const at of abilityView.popped) bursts.pop(at);
 }
 
-/** The white-out of a player who cannot see, and on it where the flash went off. */
-function blindness(frame) {
+/** The white-out of a player who cannot see, and on it where the flash went off: their own, or once they are out that of the mate through whose eyes (`fpSlot`) they watch. */
+function blindness(frame, fpSlot) {
   if (!abilitiesOf(hello)) return;
-  const slot = play && play.slot !== null ? play.slot : null;
-  const shown = slot !== null && play.active && frame.phase === PHASE_LIVE && Boolean(frame.players[slot]?.alive);
+  const slot = play && play.slot !== null ? blindEyesOf(play.slot, play.active, fpSlot) : null;
+  if (slot !== blindEyes) {
+    whiteOut.reset(); // the last one's white does not go over to the next
+    [blindEyes, blindLeft] = [slot, 0];
+  }
+  const shown = slot !== null && frame.phase === PHASE_LIVE && Boolean(frame.players[slot]?.alive);
   // Under the third flash rule's flash_blind_mode 1 the white-out clears on the tick the flash ends (no fade).
   const fade = blindsUntilEnd(abilitiesOf(hello)) ? 0 : WHITE_OUT_FADE;
   const left = shown ? frame.abilities?.players?.[slot]?.[2] ?? 0 : 0;
@@ -1213,11 +1220,11 @@ function drawMarks(frame, own, now) {
   const slot = play.slot;
   const eye = rig.camera.position;
   rig.camera.getWorldDirection(vec3);
-  const clouds = cloudsOf(frame, agents);
+  const clouds = cloudsOf(frame, agents), shut = shutOff(frame, hello);
   const fov = hello.rules.hfov_deg ?? 103;
   const me = { ...frame.players[slot], yaw: play.view().yaw };
   const list = blindShown > 0 ? [] : marksOf(frame, hello.slots.map((s) => s.name), slot, {
-    eye: eye.toArray(), dir: vec3.toArray(), team: (i) => hello.slots[i].team, seen: (i) => sees(hello.map, hello.body, fov, me, frame.players[i], clouds),
+    eye: eye.toArray(), dir: vec3.toArray(), team: (i) => hello.slots[i].team, seen: (i) => sees(hello.map, hello.body, fov, me, frame.players[i], clouds, null, shut),
   });
   marks.update(list, (i) => labelAt(frame.players[i]));
   const foes = frame.players.map((_, i) => i).filter((i) => hello.slots[i].team !== hello.slots[slot].team);

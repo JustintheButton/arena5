@@ -292,3 +292,6 @@ export function isBlind(frame, slot, livePhase) {
   const p = frame?.players?.[slot];
   return Boolean(own && own.blind > 0 && frame.phase === livePhase && p && p.alive);
 }
+
+/** Whose blindness the picture has: the player's own while they play, else that of the mate they look through (`fpSlot`; null: nobody's). */
+export const blindEyesOf = (slot, active, fpSlot) => (active ? slot : fpSlot ?? null);

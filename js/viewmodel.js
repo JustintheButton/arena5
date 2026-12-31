@@ -23,7 +23,7 @@ const ELBOW_L = new THREE.Vector3(-0.2, -0.46, -0.06);
 const GUARD = { pos: new THREE.Vector3(-0.16, -0.235, -0.36), turn: new THREE.Euler(0.5, -0.5, -0.5) };
 const HELD_UP = { pos: new THREE.Vector3(-0.175, -0.125, -0.42), turn: new THREE.Euler(0.25, -0.35, -0.15) };
 const HELD_UP_TURN = new THREE.Quaternion().setFromEuler(HELD_UP.turn);
-const RAISED = { map: [0, -0.05, -0.62], plant: [0, -0.185, -0.46], defuse: [0, -0.17, -0.44] };
+const RAISED = { map: [0, -0.05, -0.62], plant: [0, -0.185, -0.46], defuse: [0, -0.17, -0.44], orb: [0, -0.15, -0.42] };
 
 const Z = new THREE.Vector3(0, 0, 1);
 
@@ -50,7 +50,7 @@ export function starGeometry(points, outer, inner, hexOut, hexIn) {
   return p.build();
 }
 
-/** The hands on something other than a weapon, one piece: the smoke map's board, the device, the tool that defuses it. */
+/** The hands on something other than a weapon, one piece: the smoke map's board, the device, the tool that defuses it, an open hand held out to an orb. */
 function holding(kind, team) {
   const p = new Pieces();
   const sleeve = (x, y, z, rx, ry, rz, curled = false) => {
@@ -79,6 +79,8 @@ function holding(kind, team) {
     p.rod(0.07, 0.075, 0.004, 0.004, 5, BLACK, 0.1, 0.05);
     sleeve(-0.16, -0.045, 0.06, 0.35, -0.75, 0.3);
     sleeve(0.13, 0.055, 0.13, -0.25, 0.42, -0.15);
+  } else if (kind === "orb") {
+    sleeve(-0.09, 0.03, 0.0, 0.5, -0.3, 0.35);
   } else {
     p.slab([[-0.05, 0.012], [-0.05, -0.012], [0.1, -0.012], [0.12, -0.004], [0.12, 0.004], [0.1, 0.012]], 0.03, BLACK, { x: 0.05, bevel: 0.005 });
     p.block([0.044, -0.004, 0.12], [0.056, 0.004, 0.2], SILVER, { bevel: 0.002 });
@@ -252,7 +254,7 @@ export class ViewModel {
   }
 
   /**
-   * One frame. `s` holds viewmotion's inputs (this.input, filled by the caller); `hold`: "map", "plant", "defuse" or
+   * One frame. `s` holds viewmotion's inputs (this.input, filled by the caller); `hold`: "map", "plant", "defuse", "orb" or
    * null; `can`: "smoke", "flash" or null; `camera`: the world's, for the light; `sights`: 0 from the hip to 1 with
    * the weapon at the eye.
    */
@@ -361,7 +363,7 @@ export class ViewModel {
     }
     this.heldAge += dt;
     const [x, y, z] = RAISED[kind];
-    const work = hold === null || this.reduced || kind === "map" ? 0 : Math.sin(this.heldAge * 17) * Math.max(0, Math.sin(this.heldAge * 2.6)) * 0.006;
+    const work = hold === null || this.reduced || kind === "map" ? 0 : kind === "orb" ? 0.006 * Math.sin(this.heldAge * 5) : Math.sin(this.heldAge * 17) * Math.max(0, Math.sin(this.heldAge * 2.6)) * 0.006;
     this.held.position.set(x, y - 0.5 * (1 - up) + work, z);
     this.held.rotation.set(kind === "map" ? -0.5 * (1 - up) : 0.42 - 0.5 * (1 - up), 0, 0);
     this.lamp.visible = kind === "plant" && Math.sin(this.heldAge * 12) > 0;

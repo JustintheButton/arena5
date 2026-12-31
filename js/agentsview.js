@@ -17,6 +17,7 @@
 // surface blocks), the ice, the walls of flame.
 import * as THREE from "../vendor/three.module.js";
 import { fbm, noiseTexture, puffTexture } from "./fxtex.js";
+import { icePlan } from "./iceplan.js";
 
 const TICK = 1 / 64; // s between two snapshots
 // Columns of a row of `things` and of `players`.
@@ -33,7 +34,7 @@ const FURY_RADIUS = 1.76;
 const WALL_LONG = 2.6;
 const WALL_HIGH = 3;
 const WALL_THICK = 1.5;
-const WALL_PARTS = 4;
+const NO_MAP = { boxes: [], bounds: { min: [-1e6, 0, -1e6], max: [1e6, 1e6, 1e6] } };
 const WALL_FORTIFY = 2;
 const HANDS_SPREAD = 0.75;
 const BLAZE_HIGH = 4;
@@ -2066,7 +2067,7 @@ export class AgentsView {
       pillars: new Batch(beamShape(), beams(false), 6, 7),
       shells: new Batch(new THREE.SphereGeometry(1, 40, 28), shells(), 12, 8),
       soft: new Batch(quad, sprites(), 220, 9),
-      ghosts: new Batch(ghostBoxShape(), ghostMaterial(), WALL_PARTS, 11),
+      ghosts: new Batch(ghostBoxShape(), ghostMaterial(), 4, 11),
       ghostFigure: new Batch(omen, ghostMaterial(), 1, 11),
       beams: new Batch(beamShape(), beams(true), 4, 12),
     };
@@ -2080,6 +2081,7 @@ export class AgentsView {
     this.ribbons.mesh.name = "ribbons";
     this.root.add(this.ribbons.mesh);
     this.floors = new Floors();
+    this.map = NO_MAP;
     shared.reachMap.value = this.floors.map;
     this.doors = []; // the map's
     this.strips = 0;
@@ -2147,6 +2149,7 @@ export class AgentsView {
     this.eyes = [hello?.body?.stand_eye ?? 1.6, hello?.body?.crouch_eye ?? 1.1];
     this.root.visible = this.names !== null;
     this.floors.setup(hello?.map);
+    this.map = hello?.map?.boxes && hello.map.bounds ? hello.map : NO_MAP;
     this.doors = hello?.map?.doors ?? [];
     this.clear();
   }
@@ -2926,12 +2929,9 @@ export class AgentsView {
         continue;
       }
       const yaw = looks + this.aimTurn * 0.5 * Math.PI; // as far as the page has turned it
-      this.aims.push({ type: "aim_wall", slot, ok: Boolean(taken), pos: [x, y, z], yaw });
-      for (let k = 0; k < WALL_PARTS; k++) {
-        const off = (k - (WALL_PARTS - 1) / 2) * WALL_LONG;
-        const [px, pz] = [x + Math.cos(yaw) * off, z - Math.sin(yaw) * off];
-        ghosts.put(px, this.floors.at(px, pz, y + 1.2, y), pz, 1, color, 0.8, 1).turn(this.facing(yaw, 0)); // each on its own floor, as the engine's
-      }
+      const parts = icePlan(this.map, [x, y, z], yaw), ok = parts.length > 0; // the server judges the wall as it lies unturned, the page as it lies
+      this.aims.push({ type: "aim_wall", slot, ok, pos: [x, y, z], yaw, parts: parts.length });
+      for (const [px, py, pz] of ok ? parts : [[x, y, z]]) ghosts.put(px, py, pz, 1, ok ? PALE : REFUSED, 0.8, 1).turn(this.facing(yaw, 0)); // only those that would stand, where they would
     }
   }
 }

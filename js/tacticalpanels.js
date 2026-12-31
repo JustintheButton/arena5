@@ -24,13 +24,18 @@ export function hitWith(e, frame) {
 
 const ABILITY_NAMES = new Map(ABILITIES.flat().map(([name, words]) => [name, words]));
 
-/** The fights of the round so far as the player had them. note() takes the frames in order, rows() says what to show. */
+/**
+ * The fights of the round so far as the player had them. note() takes the frames in order, rows() says what to show. The
+ * game tells of a hit with all the bullet could do. The report counts what it took: never more than the player hit still
+ * had, and nothing of a bullet that came in the same moment as the one that killed them.
+ */
 export class RoundReport {
   constructor(hello, you) {
     this.hello = hello;
     this.you = you;
     this.round = -1;
     this.fights = new Map();
+    this.left = new Map(); // by slot: health and armour as the last frame had them
   }
 
   fight(slot) {
@@ -45,8 +50,15 @@ export class RoundReport {
       this.round = round;
       this.fights.clear();
     }
+    const left = this.left, out = new Set(); // out: killed in this frame
+    this.left = new Map(frame.players.map((p, i) => [i, p.alive ? p.health + p.armor : 0]));
     for (const e of frame.events) {
       if (e.e !== "hit" && e.e !== "kill") continue;
+      if (e.e === "hit" && out.has(e.target)) continue;
+      if (e.e === "kill") out.add(e.target);
+      const had = left.get(e.target) || Infinity; // not known (the first frame, a round's start): the hit as told
+      const took = e.e === "hit" ? Math.min(e.damage ?? 0, had) : 0;
+      if (e.e === "hit") left.set(e.target, had - took);
       const own = e.actor === this.you && e.target === this.you; // their own bolt or fire, or a fall
       const mine = e.actor === this.you && !own;
       if (!mine && e.target !== this.you) continue; // not the player's
@@ -55,7 +67,7 @@ export class RoundReport {
       const f = this.fight(other);
       const side = mine ? f.dealt : f.taken;
       if (e.e === "hit") {
-        side.damage += e.damage ?? 0;
+        side.damage += took;
         if (abilityOf(e.weapon) === null) side.hits++; // fire hurts many times a second: its damage says it
       } else {
         f[mine ? "killed" : "killer"] = true;

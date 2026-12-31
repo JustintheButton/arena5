@@ -196,6 +196,7 @@ body.tactical {
 .tactical #progress .thin { height: var(--tc-use-h); }
 .tactical #progress.defuse .pg-fill { background: var(--tc-own); }
 .tactical #progress.plant .pg-fill { background: var(--tc-alarm); }
+.tactical #progress.orb .pg-fill { background: #fff; }
 
 #tactical.out :is(.tc-vitals, .tc-kit, .tc-ammo, .tc-guns, .tc-place, .tc-hurt) { visibility: hidden; }
 .in-killcam #tactical, .waiting #tactical { visibility: hidden; }

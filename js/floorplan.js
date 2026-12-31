@@ -57,6 +57,7 @@ export function paintFloors(g, map, at, { wall = "rgba(12, 13, 15, 0.62)", stren
 
 const EASE = 16; // a second: how fast a step is caught up with, as by a spring that does not swing over
 const STEP = 0.62; // metres: a rise or a drop larger than this is no step (a new place, a fall)
+const CAUGHT = 0.03; // metres: who was coming down and is this much higher has caught an edge (the core's air_edge_catch)
 
 /**
  * Stairs without shaking: the game puts a body a stair higher or lower from one tick to the next; the picture follows in a
@@ -72,6 +73,7 @@ export class StepEase {
     this.off = [];
     this.pace = []; // how fast each `off` changes now, m/s: up a stair the picture climbs evenly, not once a step
     this.flew = [];
+    this.falls = []; // whether the last picture of a flight went down
   }
 
   /** The heights to add this picture, by slot. */
@@ -88,10 +90,16 @@ export class StepEase {
         const d = y - was;
         const jump = Math.abs(d);
         // On the ground the height changes only by steps; anything larger is another place. A take-off and the last of a
-        // landing are drawn as they are.
-        if (this.flew[i]) this.flew[i] = false;
+        // landing are drawn as they are, but not an edge caught on the way down: that lifts the body like a step.
+        const caught = this.falls[i] && d > CAUGHT && d < STEP;
+        if (this.flew[i] && !caught) this.flew[i] = false;
         else if (jump > 1e-4 && jump < STEP) this.off[i] = Math.max(-STEP, Math.min(STEP, this.off[i] - d));
         else if (jump >= STEP) this.off[i] = this.pace[i] = 0;
+        this.flew[i] = this.falls[i] = false;
+      } else if (was !== undefined && p.alive) { // a picture between the tick in the air and the one on the edge
+        const d = y - was;
+        if (this.falls[i] && d > CAUGHT && d < STEP) this.off[i] -= d;
+        else if (d !== 0) this.falls[i] = d < 0;
       }
       if (!stands) this.flew[i] = true;
       this.last[i] = y;

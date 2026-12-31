@@ -61,14 +61,22 @@ function walled(boxes, from, dir, far, y) {
   });
 }
 
-/** What the use key would do for this player here: {text, share (0 to 1 of an orb taken, else null)}, or null. */
+/** How much of an orb this player has taken, 0 to 1, while they take one, wherever they look (it wants a look only to begin with: the engine's rule); else null. */
+export function orbTaken(frame, hello, slot) {
+  const p = slot === null || slot === undefined || !hello?.agents ? null : frame?.players?.[slot];
+  if (!p?.alive) return null;
+  const mine = thingsOf(frame, hello.agents, "orb").find((o) => o.owner === slot);
+  return mine ? Math.min(1, mine.radius) : null;
+}
+
+/** What the use key would do for this player here, in words, or null: also while they take an orb (the bar in the middle says that, orbTaken). */
 export function useHint(frame, hello, slot) {
   const p = slot === null || slot === undefined ? null : frame?.players?.[slot];
   if (!p?.alive || !hello?.map?.doors) return null;
+  if (orbTaken(frame, hello, slot) !== null) return null;
   const door = doorsNow(frame, hello).find((d) => d.hp > 0 && !d.moving && looksAt(p, hello, d.use));
-  if (door) return { text: door.shut ? "Open the door" : "Close the door", share: null };
-  const orb = thingsOf(frame, hello.agents, "orb").find((o) => (o.owner < 0 || o.owner === slot) && looksAt(p, hello, o.pos));
-  return orb ? { text: "Take the orb", share: orb.owner === slot ? Math.min(1, orb.radius) : 0 } : null;
+  if (door) return { text: door.shut ? "Open the door" : "Close the door" };
+  return thingsOf(frame, hello.agents, "orb").some((o) => o.owner < 0 && looksAt(p, hello, o.pos)) ? { text: "Take the orb" } : null;
 }
 
 const DRONE_TIME = 7; // seconds

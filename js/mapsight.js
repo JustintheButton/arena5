@@ -4,6 +4,7 @@
 // Pure: no DOM. The minimap asks for it at most TIMES_A_SECOND.
 import { sightClear } from "./abilities.js";
 import { thingsOf, touched } from "./agents.js";
+import { blockers, meetsBox } from "./phaseview.js";
 import { teamOf } from "./protocol.js";
 
 export const TIMES_A_SECOND = 10;
@@ -64,8 +65,11 @@ export function clouded(eye, at, { pos, radius }) {
   return Math.hypot(...eye.map((v, k) => v + t * d[k] - pos[k])) < radius;
 }
 
-/** Whether `p` has `other` in view: in front of them, no wall and no cloud between. near: how far a nearsighted player sees, or null. */
-export function sees(map, body, fov, p, other, clouds, near = null) {
+/** What else stands in the way now, besides the map and the clouds: doors as far as they are down, Sage's ice, fire. [[min, max], ...]. */
+export const shutOff = (frame, hello) => (hello.agents ? blockers(frame, hello).boxes : []);
+
+/** Whether `p` has `other` in view: in front of them, no wall, no cloud and nothing of `shut` (shutOff) between. near: how far a nearsighted player sees, or null. */
+export function sees(map, body, fov, p, other, clouds, near = null, shut = []) {
   const eye = eyeOf(p, body);
   const away = [other.pos[0] - eye[0], other.pos[2] - eye[2]];
   const flat = Math.hypot(...away);
@@ -73,7 +77,7 @@ export function sees(map, body, fov, p, other, clouds, near = null) {
   if (flat > 0.5 && (-Math.sin(p.yaw) * away[0] - Math.cos(p.yaw) * away[1]) / flat < Math.cos((fov / 2) * DEG)) return false;
   const head = eyeOf(other, body);
   const chest = [other.pos[0], (other.pos[1] + head[1]) / 2, other.pos[2]];
-  return [head, chest].some((at) => sightClear(map, eye, at) && !clouds.some((c) => clouded(eye, at, c)));
+  return [head, chest].some((at) => sightClear(map, eye, at) && !clouds.some((c) => clouded(eye, at, c)) && !shut.some(([min, max]) => meetsBox(eye, at, min, max)));
 }
 
 /** Whether a flash has a player all white now. */
@@ -105,10 +109,10 @@ export class DeviceKnown {
     if (!o?.planted || !o.device) return false;
     if (slot === null || slot === undefined || teamOf(hello, slot) === o.attacker) return true;
     if (this.found) return true;
-    const clouds = cloudsOf(frame, hello.agents);
+    const clouds = cloudsOf(frame, hello.agents), shut = shutOff(frame, hello);
     const lying = { pos: o.device, crouch: 1 }; // seen as something of about a crouching player's height is
     this.found = frame.players.some((p, i) => p.alive && teamOf(hello, i) === teamOf(hello, slot) && !blinded(frame, i)
-      && sees(hello.map, hello.body, this.fov, p, lying, clouds, touched(frame, i).near > 0 ? NEAR : null));
+      && sees(hello.map, hello.body, this.fov, p, lying, clouds, touched(frame, i).near > 0 ? NEAR : null, shut));
     return this.found;
   }
 }
@@ -123,6 +127,7 @@ export class TeamSight {
     this.looks = new Map(); // by the team's slots: {at, enemies, points}
     this.wedges = [];
     this.clouds = [];
+    this.shut = [];
     this.rects = new Map(); // by height, a tenth of a metre
     sightClear(hello.map, [0, 1, 0], [0, 2, 0]); // the walls are put in order once, now and not in the first drawn frame
   }
@@ -156,6 +161,7 @@ export class TeamSight {
       else this.looks.delete(i);
     });
     this.clouds = cloudsOf(frame, hello.agents);
+    this.shut = shutOff(frame, hello);
     const step = 1 / (TIMES_A_SECOND * Math.max(1, mates.length));
     const due = Math.min(mates.length, Math.floor((now - this.at) / step + 1e-6));
     if (due > 0) {
@@ -181,9 +187,10 @@ export class TeamSight {
     const near = blinded(frame, i) ? 0 : touched(frame, i).near > 0 ? NEAR : null; // all white: they see nobody
     const enemies = new Set();
     frame.players.forEach((other, k) => {
-      if (other.alive && teamOf(hello, k) !== team && sees(hello.map, hello.body, this.fov, p, other, this.clouds, near)) enemies.add(k);
+      if (other.alive && teamOf(hello, k) !== team && sees(hello.map, hello.body, this.fov, p, other, this.clouds, near, this.shut)) enemies.add(k);
     });
-    return { at: now, enemies, points: wedge(this.walls(eye[1]), eye, p.yaw, this.fov, near === null ? {} : { far: near }) };
+    const across = this.shut.filter(([min, max]) => min[1] < eye[1] && max[1] > eye[1]).map(([min, max]) => [min[0], min[2], max[0], max[2]]);
+    return { at: now, enemies, points: wedge([...this.walls(eye[1]), ...across], eye, p.yaw, this.fov, near === null ? {} : { far: near }) };
   }
 
   /** The enemies to draw: {slot, pos, seen, share} (share: 1 when just lost, 0 when forgotten). */

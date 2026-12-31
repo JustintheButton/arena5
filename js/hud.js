@@ -476,7 +476,7 @@ export class Hud {
     setHidden(this.progress, pg === null);
     if (pg) {
       setText(this.progressLabel, pg.label);
-      setClass(this.progress, pg.label === "Planting" ? "plant" : "defuse");
+      setClass(this.progress, pg.label === "Planting" ? "plant" : pg.label === "Defusing" ? "defuse" : "orb");
       this.progressFill.style.transform = `scaleX(${pg.value.toFixed(3)})`;
       setHidden(this.progressMark, pg.mark === null);
       if (pg.mark !== null) this.progressMark.style.left = `${100 * pg.mark}%`;

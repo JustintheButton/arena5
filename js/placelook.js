@@ -5,7 +5,7 @@ import * as THREE from "../vendor/three.module.js";
 import { ASCENT } from "./ascentlook.js";
 
 const LOOKS = { ascent: ASCENT };
-const KINDS = { w: "solid", f: "ground", s: "stair", c: "crate", m: "metal", b: "pillar" };
+const KINDS = { w: "solid", f: "ground", s: "stair", c: "crate", m: "metal", b: "pillar", v: "crate", k: "crate" };
 
 /** The map's own dress, or null: also when the list is not this map's (another count of boxes). */
 export function placeLook(map) {
