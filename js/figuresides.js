@@ -74,11 +74,13 @@ export function closeNormals(geometry) {
 
 /** Readies an armed figure for setSide; before it is first drawn. */
 export function dressFigure(figure, team) {
-  const own = { value: 0 }, rim = { value: 0 }, glow = { value: new THREE.Color(0, 0, 0) };
+  const own = { value: 0 }, rim = { value: 0 }, glow = { value: new THREE.Color(0, 0, 0) }, sky = { value: new THREE.Color(1, 1, 1) }, sun = { value: 1 };
   const uniforms = {
     sideOwn: own,
     folkRim: rim,
     sideGlow: glow,
+    placeSky: sky,
+    placeSun: sun,
     sideFrom: { value: [TEAM[team].main, TEAM[team].dark].map((c) => new THREE.Color(c)) },
     sideTo: { value: [OWN.main, OWN.dark].map((c) => new THREE.Color(c)) },
   };
@@ -90,7 +92,8 @@ export function dressFigure(figure, team) {
         .replace("#include <color_vertex>", `#include <color_vertex>
 for (int i = 0; i < 2; i++) if (distance(color.rgb, sideFrom[i]) < 0.004) vColor.rgb = mix(vColor.rgb, sideTo[i], sideOwn);`);
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nuniform float folkRim;\nuniform vec3 sideGlow;")
+        .replace("#include <common>", "#include <common>\nuniform float folkRim;\nuniform vec3 sideGlow;\nuniform vec3 placeSky;\nuniform float placeSun;")
+        .replace("#include <aomap_fragment>", "reflectedLight.directDiffuse *= placeSun;\nreflectedLight.indirectDiffuse *= placeSky;")
         .replace("#include <opaque_fragment>", `float folkEdge = 1.0 - max(dot(normalize(normal), normalize(vViewPosition)), 0.0);
 outgoingLight += folkRim * folkEdge * folkEdge * folkEdge * (0.35 * diffuseColor.rgb + vec3(0.10, 0.11, 0.13));
 outgoingLight = mix(outgoingLight, sideGlow, 0.75 * folkRim * step(0.001, dot(sideGlow, vec3(1.0))) * folkEdge * folkEdge);
@@ -99,7 +102,23 @@ outgoingLight = mix(outgoingLight, sideGlow, 0.75 * folkRim * step(0.001, dot(si
     material.customProgramCacheKey = () => "figureSide";
   };
   dye(figure.material);
-  figure.sides = { own, rim, glow, dye, team, now: "none", edges: null };
+  figure.sides = { own, rim, glow, sky, sun, dye, team, now: "none", edges: null };
+}
+
+const seen = [0, 0, 0, 0];
+/**
+ * The light of the place a figure stands in (artlight.js StoredLight, or null: as it always was). It takes the place's colour, and the sun
+ * goes off it in the shade; but never so far that somebody in a dark corner is hard to see.
+ */
+export function lightFigure(figure, stored, dt) {
+  const s = figure.sides;
+  if (!s) return;
+  if (!stored) { s.sky.value.setRGB(1, 1, 1); s.sun.value = 1; s.lit = false; return; }
+  const p = figure.root.position, [r, g, b, sun] = stored.at(p.x, p.y + 1.2, p.z, seen), lum = Math.max(0.03, 0.3 * r + 0.59 * g + 0.11 * b), much = Math.min(1.3, 0.8 + 0.85 * lum);
+  const k = s.lit ? 1 - Math.exp(-dt * 8) : 1, to = (was, want) => was + (want - was) * k, c = s.sky.value;
+  c.setRGB(to(c.r, much * (0.6 + (0.4 * r) / lum)), to(c.g, much * (0.6 + (0.4 * g) / lum)), to(c.b, much * (0.6 + (0.4 * b) / lum)));
+  s.sun.value = to(s.sun.value, 0.3 + 0.7 * sun);
+  s.lit = true;
 }
 
 /** The skins behind the body's parts, made once; the weapon has none, it changes its shape in the hands. */

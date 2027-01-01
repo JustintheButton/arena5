@@ -59,6 +59,10 @@ export class SandboxView {
   setup(hello) {
     this.sb = sandboxOf(hello);
     this.root.hidden = this.sb === null;
+    if (this.sb && new URLSearchParams(globalThis.location?.search ?? "").has("range")) { // to try the guns: one line instead of the panel
+      this.root.replaceChildren(el("div", "sandbox-hint", "Aim at the ground and press N for a target, G to go there. Y: look your weapon over. T: full ammunition. P: start again."), this.damage);
+      Object.assign(this.root.style, { top: "auto", bottom: "40%", left: "16px", right: "auto", width: "230px" });
+    }
     document.body.classList.toggle("sandbox", this.sb !== null);
     this.noticeSeq = null;
     this.notice.hidden = true;

@@ -15,6 +15,7 @@ import { glowTexture, noiseTexture, puffSpriteTexture } from "./fxtex.js";
 import { Spring, Springs, sampleTrack, smooth } from "./springs.js";
 import { ViewMotion } from "./viewmotion.js";
 import { KNIFE, RIFLE, SIDEARM } from "./weapons.js";
+import { PlaceLight, gunMaterial, mirrorOf } from "./gunmetal.js";
 import { folkHands } from "./townsfolk.js";
 import { BLACK, BLADE, COAL, GLOVE, Pieces, SILVER, STEEL, forearm, weaponModel } from "./weaponmodels.js";
 
@@ -928,12 +929,15 @@ export class AgentHands {
 
   build() {
     if (this.rig) return;
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xc4c6c8, 1.9)); // the gun's light (viewmodel.js)
-    this.sun = new THREE.DirectionalLight(0xffffff, 1.5);
-    this.sunAt = new THREE.Vector3(7, 20, 4).normalize();
+    this.sky = new THREE.HemisphereLight(0xffffff, 0x8f8a88, 1.5); // the gun's light (viewmodel.js)
+    this.sun = new THREE.DirectionalLight(0xffe6c4, 2.6);
+    this.sunAt = new THREE.Vector3(0.66, 0.68, 0.34).normalize();
+    this.scene.add(this.sky);
+    this.place = new PlaceLight(this.scene, this.sky, this.sun);
     this.lamp = new THREE.PointLight(0xffffff, 0, 0.8, 2); // what is held shines on the hand that holds it
     this.scene.add(this.sun, this.sun.target, this.lamp);
-    this.material = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    this.material = gunMaterial();
+    this.cloth = gunMaterial(true); // gloves and sleeves
     this.ink = new THREE.LineBasicMaterial({ color: INK });
     this.rig = new THREE.Group();
     this.scene.add(this.rig);
@@ -942,8 +946,8 @@ export class AgentHands {
       this.tones[name] = { deep: new THREE.Color(deep), own: new THREE.Color(own), bright: new THREE.Color(bright), glow: new THREE.Color(glow) };
     }
     const shapes = handShapes();
-    this.right = new Hand(this.rig, shapes, this.material, false);
-    this.left = new Hand(this.rig, shapes, this.material, true);
+    this.right = new Hand(this.rig, shapes, this.cloth, false);
+    this.left = new Hand(this.rig, shapes, this.cloth, true);
     this.right.arm.geometry = this.left.arm.geometry = this.sleeve();
     this.orb = new Orb(this.rig);
     this.turning = new Turning(this.rig);
@@ -977,6 +981,7 @@ export class AgentHands {
   prepare(renderer) {
     if (!this.rig) return;
     const seen = [];
+    this.scene.environment ??= mirrorOf(renderer, this.sunAt);
     this.scene.traverse((o) => {
       seen.push([o, o.visible]);
       o.visible = true;
@@ -1041,7 +1046,11 @@ export class AgentHands {
     else if (!this.holding || this.what.hold !== "bow") this.left.show(false);
     this.mist.done();
     this.sparks.done();
-    if (camera) this.sun.position.copy(this.sunAt).applyQuaternion(this.turn.copy(camera.quaternion).invert());
+    if (camera) {
+      this.sun.position.copy(this.sunAt).applyQuaternion(this.turn.copy(camera.quaternion).invert());
+      this.scene.environmentRotation.setFromQuaternion(this.turn);
+      this.place.update(this.stored ?? null, camera.position, dt);
+    }
     else this.sun.position.copy(this.sunAt);
   }
 
@@ -1151,8 +1160,8 @@ export class AgentHands {
     this.life.fill(0);
     const { still } = input;
     input.still = calm || still;
-    this.body.kick.step(this.zero, 0.15, 0.72, dt);
-    this.life[1] = this.body.kick.x[1];
+    this.body.kick.step(null, dt, input.still);
+    this.life[1] = this.body.kick.pose[1];
     this.body.life(input, dt, this.life);
     input.still = still;
   }

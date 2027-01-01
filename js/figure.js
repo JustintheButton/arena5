@@ -66,6 +66,21 @@ function buildHitbox() {
 
 const FAINT_OPACITY = 0.28; // a phased player's figure
 
+let contact = null;
+/** A soft dark round under the feet, the same for everybody: it binds a figure to the floor and says nothing more than the disc does. */
+function contactParts() {
+  if (contact) return contact;
+  const shape = new THREE.PlaneGeometry(1.15, 1.15);
+  shape.translate(0, 0, 0.002);
+  const material = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    vertexShader: "varying vec2 at; void main() { at = position.xy / 0.575; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: "varying vec2 at; void main() { float r = length(at); gl_FragColor = vec4(0.05, 0.05, 0.09, 0.62 * pow(max(0.0, 1.0 - r), 1.5)); }",
+  });
+  return (contact = { shape, material });
+}
+const contactShape = () => contactParts().shape, contactMaterial = () => contactParts().material;
+
 export class Figure {
   /**
    * @param {object} body hello.body
@@ -99,6 +114,9 @@ export class Figure {
     this.disc.rotation.x = -Math.PI / 2;
     this.disc.position.y = 0.012;
     this.root.add(this.disc);
+    const dark = new THREE.Mesh(contactShape(), contactMaterial()); // under the feet, over the disc
+    dark.renderOrder = 1;
+    this.disc.add(dark);
     this.build(body, TEAM_COLORS[team]);
   }
 

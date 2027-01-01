@@ -26,6 +26,9 @@ export const kickOf = (weapon, gun = null) => (gun ? NAMED[gun.name] ?? null : w
 /** The share of its kick the picture follows, sights: 0 from the hip to 1 at the eye. */
 export const followOf = (kick, sights = 0) => kick.follow + ((kick.sights ?? kick.follow) - kick.follow) * sights;
 
+/** What is left over, [yaw, pitch]: how far from the middle of the picture the next bullet goes. at: the kick now. */
+export const restOf = (kick, sights, at) => at.map((v) => (kick ? (1 - followOf(kick, sights)) * v : 0));
+
 /** How far the jump is, 0 to 1 of its largest, at t (0 to 1) of the time to the next shot. */
 export function popAt(kick, t) {
   if (t <= 0 || t >= 1) return 0;

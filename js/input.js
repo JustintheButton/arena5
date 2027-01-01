@@ -177,3 +177,34 @@ export class Placer {
     return this.holding === null ? null : { kind: this.holding, dist: this.distOf(this.holding) };
   }
 }
+
+/**
+ * The mouse's buttons as they really are. On a Mac a left click with Ctrl held (crouch) counts as a right click: Firefox then
+ * names the right button, and names the one let go by whether Ctrl is down at that moment, not by what was pressed. Which
+ * buttons are down (an event's `buttons`) it always says truly.
+ */
+export class MouseButtons {
+  constructor() {
+    this.down = new Set();
+  }
+
+  /** The button a mousedown is of: 0 left, 1 middle, 2 right... */
+  press(e) {
+    const left = e.button === 2 && e.ctrlKey && Boolean(e.buttons & 1) && (!(e.buttons & 2) || this.down.has(2));
+    const button = left ? 0 : e.button;
+    this.down.add(button);
+    return button;
+  }
+
+  /** The button a mouseup is of. */
+  release(e) {
+    const left = e.button === 2 && e.ctrlKey && this.down.has(0) && !(e.buttons & 1) && (Boolean(e.buttons & 2) || !this.down.has(2));
+    const button = left ? 0 : e.button;
+    this.down.delete(button);
+    return button;
+  }
+
+  clear() {
+    this.down.clear();
+  }
+}

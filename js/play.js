@@ -27,7 +27,7 @@
 // the wheel while no place key is held (weapons.js). The switch rides in the reload key of the messages until a snap
 // shows it done. With the smoke map in the hands it is left alone, as the core leaves it.
 
-import { keysFromState, mouseToTurn, Placer } from "./input.js";
+import { keysFromState, mouseToTurn, Placer, MouseButtons } from "./input.js";
 import { ABILITY_OF, KeyBinds, WEAPON_OF } from "./keybinds.js";
 import { AgentKeys } from "./agentkeys.js";
 import { PhaseAim } from "./phaseaim.js";
@@ -93,6 +93,7 @@ export function createPlay(options) {
   let choosing = false; // the list of guns is open (gunmenu.js)
   let aimStays = storage.getItem(AIM_KEY) === "press"; // a game with sights: one press up, the next down; else while held
   let lookScale = 1; // the picture's nearness slows the mouse as much (setLookScale)
+  const buttons = new MouseButtons();
   let clickMenu = false; // the left button went down with Ctrl: on a Mac that raises a context menu
   let driven = false; // a test hook is feeding input, standing in for pointer lock
   let dead = false;
@@ -360,6 +361,8 @@ export function createPlay(options) {
   }
 
   function releaseAll() {
+    buttons.clear();
+    clickMenu = false;
     held.clear();
     down.clear();
     sights.reset();
@@ -420,6 +423,9 @@ export function createPlay(options) {
     } else if (action in WEAPON_OF) {
       if (!weapons) return false;
       if (!repeat) wantWeapon(WEAPON_OF[action]);
+    } else if (action === "inspect") {
+      if (!weapons) return false;
+      if (!repeat && !dead) options.onInspect?.(); // the picture alone: nobody else sees or hears it
     } else if (action === "aim") {
       if (!weapons) return false;
       if (agents && !dead && !repeat && abilityKeys.secondary(now())) return true;
@@ -484,16 +490,17 @@ export function createPlay(options) {
 
   function onMouseDown(e) {
     if (!locked) return;
-    if (dead && lastSnap && (e.button === 0 || e.button === 2)) watch(turnTo(lastSnap.players, matesOf(teams, slot, lastSnap.players.length), mate, e.button === 0 ? 1 : -1)); // left: the next team-mate's eyes, right: the last's
-    clickMenu = e.button === 0 && e.ctrlKey;
-    if (e.button === 2 && (smokeMap.isOpen || placer.holding !== null)) { // the right button drops a smoke or flash being aimed
+    const button = buttons.press(e); // on a Mac not always the one the browser names: Ctrl is crouch
+    if (dead && lastSnap && (button === 0 || button === 2)) watch(turnTo(lastSnap.players, matesOf(teams, slot, lastSnap.players.length), mate, button === 0 ? 1 : -1)); // left: the next team-mate's eyes, right: the last's
+    clickMenu = button === 0 && e.ctrlKey;
+    if (button === 2 && (smokeMap.isOpen || placer.holding !== null)) { // the right button drops a smoke or flash being aimed
       placer.cancel();
       if (abilityKeys.mapFor !== null) abilityKeys.putAway(now());
       else if (smokeMap.isOpen && smokeMap.state.chosen === null) closeMap();
-    } else if (e.button === 0 && smokeMap.isOpen) chooseOnMap(); // a click on the map, whatever shoots
-    else press(`Mouse${e.button}`);
+    } else if (button === 0 && smokeMap.isOpen) chooseOnMap(); // a click on the map, whatever shoots
+    else press(`Mouse${button}`);
     // The middle button would start the browser's autoscroll, a side button leave the page.
-    if (e.button !== 2) e.preventDefault();
+    if (button !== 2) e.preventDefault();
   }
 
   // The wheel steps the distance while a place key is held; otherwise it goes through the weapons, in a game with them.
@@ -505,12 +512,11 @@ export function createPlay(options) {
     e.preventDefault();
   }
 
-  // The context menu of a Ctrl+click on a Mac can swallow the mouseup, so fire is let go when one is raised. The right
-  // button's own leaves the shooting alone: it is held to look down the sights.
+  // The menu of a Ctrl+click on a Mac never comes up, and the shooting goes on: who crouches with Ctrl sprays as anybody does.
+  // Should it swallow the mouseup all the same, onMouseMove sees that the button is up.
   function onContextMenu(e) {
     if (!locked) return;
     e.preventDefault();
-    if (clickMenu) letGo("Mouse0");
   }
 
   // Ctrl+W (crouch while walking) closes a tab and the browser does not let a page cancel it;
@@ -522,11 +528,16 @@ export function createPlay(options) {
 
   function onMouseUp(e) {
     clickMenu = false;
-    letGo(`Mouse${e.button}`);
+    letGo(`Mouse${buttons.release(e)}`);
   }
 
   function onMouseMove(e) {
     if (!locked) return;
+    if (clickMenu && !(e.buttons & 1)) {
+      clickMenu = false;
+      buttons.down.delete(0);
+      letGo("Mouse0");
+    }
     if (skipMove) {
       skipMove = false;
       return;

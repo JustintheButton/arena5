@@ -23,7 +23,7 @@ import { keepTone, toneOf } from "./tone.js";
 import { keepLook, lookOf, lookRow } from "./maplook.js";
 import { hasLooks, paintDoors } from "./ascentart.js";
 import { PhaseView } from "./phaseview.js";
-import { dressFigure, setSide, sideOf } from "./figuresides.js";
+import { dressFigure, lightFigure, setSide, sideOf } from "./figuresides.js";
 import { crewOf, wear } from "./townsfolk.js";
 import { Figure, TEAM_COLORS } from "./figure.js";
 import { ArmedFigure } from "./armedfigure.js";
@@ -53,7 +53,7 @@ import { PHASE_ROUND_OVER, PHASE_LIVE, teamOf } from "./protocol.js";
 import { DeviceSounds } from "./devicesound.js";
 import { KeyBinds, useBinds } from "./keybinds.js";
 import { Sights } from "./sights.js";
-import { ViewKick, errorPixels, followOf, kickOf } from "./viewkick.js";
+import { ViewKick, errorPixels, followOf, kickOf, restOf } from "./viewkick.js";
 import { GunMenu } from "./gunmenu.js";
 import { KillCam, checkKillcam } from "./killcam.js";
 import { Minimap } from "./minimap.js";
@@ -69,6 +69,7 @@ import { KillBanner, KillCount } from "./killbanner.js";
 import { Caught, Marks, blindFor, marksOf } from "./marks.js";
 import { DeviceKnown, cloudsOf, sees, shutOff } from "./mapsight.js";
 import { TacticalHud, displayRow } from "./tacticalhud.js";
+import { warmLight } from "./artlight.js";
 import { crosshairRows, openCrosshair } from "./crosshair.js";
 import { AgentsView } from "./agentsview.js";
 import { AgentHands } from "./agenthands.js";
@@ -151,6 +152,7 @@ agentBar = new AgentBar(document.getElementById("hud"), storage);
 const tactical = friends ? new TacticalHud(document.getElementById("hud"), storage) : null; // the second display (the settings' "Display")
 world.tone = toneOf(window.location.search, storage); // the stone world's: silver or dusk
 world.look = lookOf(window.location.search, storage); // the painted looks of a map that has them
+if (friends) warmLight("ascent", world.look);
 
 // Play mode: /?play=<slot> on a live feed. Without it nothing below changes the spectator view.
 // Sound never breaks the page: createAudio is silent when Web Audio is missing.
@@ -286,6 +288,7 @@ const play = wantsPlay
       onBinds: () => { if (hello) hud.showControls(hello); },
       quiet: friends,
       runsOn: friends,
+      onInspect: () => hands.inspect(),
       onBoard: (on) => {
         board?.show(on && !matchOver);
         tactical?.showBoard(on && !matchOver);
@@ -717,16 +720,18 @@ function draw(frame, dt, now, replay = null) {
   if (own) {
     const fired = frame.events.some((e) => e.e === "shot" && e.actor === play.slot && !abilityOf(e.weapon));
     const kick = kicks ? viewKick.update(dt, own.recoil_yaw, own.recoil_pitch, kickIn(play.slot), sights.share, fired, hands.reduced) : [own.recoil_yaw, own.recoil_pitch];
+    hands.aim(...restOf(kicks ? kickIn(play.slot) : null, sights.share, viewKick.at), rig.camera.fov);
     view.yaw = play.view().yaw + kick[0];
     view.pitch = Math.max(-1.55, Math.min(1.55, play.view().pitch + kick[1]));
     rig.apply(view, width / height);
     if (frame.aim_error) openCrosshair(errorPixels(frame.aim_error[play.slot][1], rig.camera.fov, height), crosshair, storage);
   } else if (kicks && kickIn(view.slot)) { // another's eyes
     const p = frame.players[view.slot], less = 1 - followOf(kickIn(view.slot));
+    hands.aim(less * p.recoil_yaw, less * p.recoil_pitch, rig.camera.fov);
     view.yaw -= less * p.recoil_yaw;
     view.pitch -= less * p.recoil_pitch;
     rig.apply(view, width / height);
-  }
+  } else hands.aim(0, 0, rig.camera.fov);
   const drone = agents && isFirstPerson(rig.mode) ? droneOf(frame, agents, view.slot) : null;
   if (drone) flyDrone(view, drone, own, dt);
   else droneEye = null;
@@ -760,6 +765,7 @@ function draw(frame, dt, now, replay = null) {
     if (crew) wear(f, crew[i]);
     setSide(f, sideOf(hello.slots[i].team, p.alive, f.faint, playTeam()));
     f.update(p, dt, now); // the legs follow the distance moved, so a paused picture holds still
+    lightFigure(f, world.stone?.light ?? null, dt);
     if (agents) {
       const hit = touched(frame, i);
       f.setOutline(outlineShown({ status: hit.outlined ? ["outlined"] : [] }, hello.slots[i].team, p.alive, playTeam()), bodySizes(hello.body, p.crouch).height, TEAM_COLORS[hello.slots[i].team].main);
@@ -1119,11 +1125,13 @@ function drawHands(frame, fpSlot, own, dt, replay) {
   const map = Boolean(own && play.smokeMap);
   if (map) fitMapBoard();
   const hold = map ? "map" : using ? (frame.objective.planted ? "defuse" : "plant") : agents && orbTaken(frame, hello, fpSlot) !== null ? "orb" : null;
+  hands.stored = world.stone?.light ?? null;
   hands.update(dt, hold, own ? play.placing()?.kind ?? null : null, rig.camera, own ? sights.up : 0);
   if (agents) {
     const mine = own ? play.ability : null;
     const held = agentHands.holding;
     agentHands.draw = mine?.bow?.power ?? 0;
+    agentHands.stored = hands.stored;
     agentHands.update(dt, frame.agents?.players[fpSlot] ?? null, hello.tick_rate, { calm: hands.reduced, body: hands.input, camera: rig.camera });
     if (held && !agentHands.holding) hands.raise(); // the gun comes up again once the ability has left the hand
   }

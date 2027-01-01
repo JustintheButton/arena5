@@ -5,6 +5,7 @@
 import * as THREE from "../vendor/three.module.js";
 import { KIND, dressTown, planTown } from "./ascentartplan.js";
 import { flakes, groundPicture, paintedSky, townMaterial, townTextures } from "./ascentarttex.js";
+import { LIGHT_SCALE, loadLight, markOf, ornamentUv, planLight, surfaceUv } from "./artlight.js";
 import { propModels, withoutProps } from "./ascentprops.js";
 import { placeLook } from "./placelook.js";
 
@@ -65,9 +66,12 @@ const TOWN = {
 
 const PAINTED = {
   name: "painted",
-  sun: { colour: "#ffe0b8", strength: 3.35, direction: [0.66, 0.68, 0.34] },
+  sun: { colour: "#ffe5c6", strength: 3.5, direction: [0.66, 0.68, 0.34] },
   shadow: { sky: "#c6c6e2", ground: "#d2ccd2", strength: 2.55 }, // the light in the shade: from above, and thrown back by the ground
   haze: { colour: "#d9d3e2", near: 34, span: 250 },
+  // For the stored light (artlight.js; bake again after a change here, of the sun or of a wall's colour): the sky's colours overhead and
+  // at the horizon, how strong it is, and what is added everywhere so that nobody can hide in the dark.
+  bake: { zenith: "#a9c0ec", horizon: "#eedbd0", sky: 0.9, fill: [0.06, 0.058, 0.066] },
   exposure: 1.0,
   shade: { deep: 0.5, foot: 0.7, fold: 0.74 }, // how dark: narrow lanes, the walls' feet, corners folded inward (1: not at all)
   texture: 0.8, // how much of the plaster's brush strokes shows (0: flat colour)
@@ -92,6 +96,7 @@ const SNOW = {
   sun: { colour: "#fff0dc", strength: 2.5, direction: [0.62, 0.62, 0.36] },
   shadow: { sky: "#c4d1f4", ground: "#c9cfe0", strength: 2.6 },
   haze: { colour: "#ccd6e8", near: 22, span: 190 },
+  bake: { zenith: "#98b8f4", horizon: "#dfe4f4", sky: 0.72, fill: [0.04, 0.045, 0.06] },
   exposure: 0.95,
   brick: 0.9, ivy: false,
   lamps: 0.62, lampGlow: 1.15,
@@ -112,6 +117,7 @@ const WHITE = {
   sun: { colour: "#ffffff", strength: 1.75, direction: [0.62, 0.78, 0.36] },
   shadow: { sky: "#ffffff", ground: "#e6e6e9", strength: 2.3 },
   haze: { colour: "#e9ebef", near: 45, span: 260 },
+  bake: { zenith: "#ffffff", horizon: "#ffffff", sky: 0.62, fill: [0.08, 0.08, 0.085] },
   exposure: 1.0,
   shade: { deep: 0.62, foot: 0.72, fold: 0.74 },
   sky: {
@@ -167,7 +173,8 @@ export class ArtWorld {
     this.sky = paintedSky(renderer, sky, this.direction);
     this.sun = new THREE.DirectionalLight(sun.colour, sun.strength);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    const fine = Math.min(4096, renderer?.capabilities.maxTextureSize ?? 4096); // drawn once a map
+    this.sun.shadow.mapSize.set(fine, fine);
     this.sun.shadow.radius = 1.4;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.05;
@@ -205,8 +212,12 @@ export class ArtWorld {
     this.ground = groundPicture(map, TOWN.green);
     const roofs = map.boxes.filter((b) => b.min[1] > 2 && b.max[0] - b.min[0] > 2 && b.max[2] - b.min[2] > 2).map((b) => [b.min[0], b.min[2], b.max[0], b.max[2], b.min[1], 0.42]);
     roofs.push(...town.rooms.map((q) => [...q, 0.13])); // the rooms stay light enough to see an enemy in
-    const material = townMaterial(look, AREAS, townTextures(), this.ground, roofs);
+    this.lightUniforms = { artLightMap: { value: null }, artLightOn: { value: 0 }, artLightScale: { value: LIGHT_SCALE }, artSun: { value: this.direction } };
+    const material = townMaterial(look, AREAS, townTextures(), this.ground, roofs, this.lightUniforms);
+    const points = ornaments.position.length / 3, plan = planLight(town.surfaces, points, map.bounds, KIND.wall);
+    const places = { town: surfaceUv(plan), ornaments: ornamentUv(plan, points) };
     const add = (geometry, name) => {
+      geometry.setAttribute("artLight", new THREE.BufferAttribute(places[name], 2));
       const mesh = new THREE.Mesh(geometry, material);
       mesh.name = name;
       mesh.receiveShadow = true;
@@ -238,7 +249,21 @@ export class ArtWorld {
       return { mesh, edges: null, side: outerSide(box, map.bounds), bounds: map.bounds, faded: false };
     });
     this.placeSun(map);
+    this.fetchLight(map, plan, markOf(town.surfaces, points));
     return this.outer.filter((w) => w.side);
+  }
+
+  /** The stored light (artlight.js) as soon as it is there; until then, and without one, the shade is worked out as before. */
+  fetchLight(map, plan, mark) {
+    if (!this.renderer) return;
+    const uniforms = this.lightUniforms;
+    this.lit = loadLight(map.name, this.artLook, plan, map.bounds, mark).then((light) => {
+      if (!light) return;
+      if (uniforms !== this.lightUniforms) { light.dispose(); return; } // another map or look meanwhile
+      this.light = light;
+      uniforms.artLightMap.value = light.texture;
+      uniforms.artLightOn.value = 1;
+    });
   }
 
   /** Aims the sun at the map's middle, fits its shadow to the map and asks for the shadows once: nothing that casts one moves. */
@@ -298,6 +323,8 @@ export class ArtWorld {
   /** The map's own pictures; the meshes go with the group's. */
   disposeMap() {
     this.ground?.texture.dispose();
+    this.light?.dispose();
+    this.light = this.lightUniforms = null;
     this.ground = this.town = this.surfaces = this.ornaments = this.edges = this.outer = null;
     this.above = undefined;
   }

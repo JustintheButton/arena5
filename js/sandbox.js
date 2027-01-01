@@ -18,7 +18,7 @@ export const SANDBOX_KEYS = [
   { code: "KeyT", shift: false, label: "T", text: "Refill charges, cooldowns, health", msg: { t: "sandbox", op: "refill" } },
   { code: "KeyG", shift: false, label: "G", text: "Teleport to the floor under the crosshair", msg: { t: "sandbox", op: "teleport" } },
   { code: "KeyH", shift: false, label: "H", text: "Back to the spawn point", msg: { t: "sandbox", op: "home" } },
-  { code: "KeyY", shift: false, label: "Y", text: "Reset everything", msg: { t: "sandbox", op: "reset" } },
+  { code: "KeyP", shift: false, label: "P", text: "Reset everything", msg: { t: "sandbox", op: "reset" } },
 ];
 
 /** The panel's options, in order: {name, key (a KeyboardEvent.code), label, text}. Click a box, or press the key. */

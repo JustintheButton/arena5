@@ -7,13 +7,19 @@
 import * as THREE from "../vendor/three.module.js";
 import { KNIFE, RIFLE, SIDEARM } from "./weapons.js";
 import { REST, ViewMotion } from "./viewmotion.js";
+import { PlaceLight, gunMaterial, mirrorOf } from "./gunmetal.js";
+import { Muzzle } from "./muzzle.js";
 import { folkHands, paintedWeapon } from "./townsfolk.js";
 import { BLACK, GLOVE, Pieces, SILVER, SLEEVE, STEEL, TEAM, canister, forearm, leftHand, rightHand, weaponModel } from "./weaponmodels.js";
 
 const FOV = 50; // degrees, up and down: the lens of the hands, not of the game
 const EDGE = 0x0b0c0e;
-const STEADIED = 0.3; // how much of the weapon's own movement is left with it at the eye
-const FLASH_TIME = 0.045; // seconds a muzzle flash stands
+const INK = 0.28; // how much of the lines along a shape's sharp edges shows
+const STEADIED = 0.3; // how much of the weapon's own movement is left with it at the eye...
+const STEADIED_BACK = 0.55; // ...and of its push back into the shoulder
+// How much of the way to where the next bullet goes the weapon turns: not all of it, or the barrel would stand beside the crosshair.
+const HIP_LEAD = 0.6;
+const EYE_LEAD = 0.6;
 const TRAIL_TIME = 0.085; // seconds the blade's trail lasts behind it...
 const TRAIL_POINTS = 28; // ...and the places it is drawn through
 // Where the elbows are, from the eye: off the picture, below it.
@@ -105,13 +111,16 @@ export class ViewModel {
   constructor() {
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.02, 6);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0xc4c6c8, 1.9)); // the world's light (scene.js)
-    this.sun = new THREE.DirectionalLight(0xffffff, 1.5);
-    this.sunAt = new THREE.Vector3(7, 20, 4).normalize();
-    this.scene.add(this.sun, this.sun.target);
-    this.material = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }); // under its ink lines
-    this.lineMaterial = new THREE.LineBasicMaterial({ color: EDGE });
-    this.flashMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    this.sky = new THREE.HemisphereLight(0xffffff, 0x8f8a88, 1.5);
+    this.sun = new THREE.DirectionalLight(0xffe6c4, 2.6);
+    this.sunAt = new THREE.Vector3(0.66, 0.68, 0.34).normalize(); // the town's (ascentart.js)
+    this.scene.add(this.sky, this.sun, this.sun.target);
+    this.place = new PlaceLight(this.scene, this.sky, this.sun);
+    this.stored = null; // the place's stored light (artlight.js), from the caller
+    this.back = new THREE.Quaternion();
+    this.material = gunMaterial();
+    this.cloth = gunMaterial(true); // of the hands and arms
+    this.lineMaterial = new THREE.LineBasicMaterial({ color: EDGE, transparent: true, opacity: INK });
     this.trailMaterial = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false });
     this.visible = false;
     this.sights = 0;
@@ -127,23 +136,19 @@ export class ViewModel {
     this.rig.add(this.gun);
     this.scene.add(this.rig);
     this.weapons = [null, null, null]; // built for the team in view
-    this.hand = new THREE.Mesh(undefined, this.material);
+    this.hand = new THREE.Mesh(undefined, this.cloth);
     this.gun.add(this.hand);
-    this.handL = new THREE.Mesh(undefined, this.material);
-    this.armR = new THREE.Mesh(undefined, this.material);
-    this.armL = new THREE.Mesh(undefined, this.material);
+    this.handL = new THREE.Mesh(undefined, this.cloth);
+    this.armR = new THREE.Mesh(undefined, this.cloth);
+    this.armL = new THREE.Mesh(undefined, this.cloth);
     this.can = new THREE.Mesh(canister("flash"), this.material);
     this.can.position.set(0, 0.03, 0);
     this.handL.add(this.can);
     this.rig.add(this.handL, this.armR, this.armL);
-    this.star = new THREE.Mesh(starGeometry(7, 0.05, 0.021, STEEL, 0xffffff), this.flashMaterial);
-    this.spike = new THREE.Mesh(starGeometry(2, 0.085, 0.012, STEEL, 0xffffff), this.flashMaterial); // along the barrel
-    this.spike.rotation.set(Math.PI / 2, 0, 0);
-    this.flash = new THREE.Group();
-    this.flash.add(this.star, this.spike);
-    this.flash.visible = false;
-    this.gun.add(this.flash);
-    this.flashAge = Infinity;
+    this.muzzle = new Muzzle(this.gun, this.rig);
+    this.turned = [0, 0]; // how far the view turned since the last frame
+    this.seenYaw = null;
+    this.fov = FOV; // of the world's picture, for where a bullet goes in it
     this.trail = new Trail(this.trailMaterial);
     this.rig.add(this.trail.mesh);
 
@@ -167,7 +172,7 @@ export class ViewModel {
     this.e = new THREE.Euler();
     this.input = {
       weapon: RIFLE, wanted: null, drawLeft: 0, drawTime: 1, reloadLeft: 0, reloadTime: 1, empty: false, right: 0, forward: 0,
-      moved: 0, onGround: true, vy: 0, crouch: 0, yaw: 0, pitch: 0, busy: false, lift: false, still: false,
+      moved: 0, onGround: true, vy: 0, crouch: 0, yaw: 0, pitch: 0, busy: false, lift: false, atEye: 0, still: false,
     };
   }
 
@@ -192,6 +197,8 @@ export class ViewModel {
         return mesh;
       };
       const w = { root, model: m, body: part(m.body), mag: m.mag && part(m.mag), bolt: m.bolt && part(m.bolt) };
+      if (m.fine) w.body.add(new THREE.Mesh(m.fine, this.material));
+      if (m.fineOnBolt) w.bolt.add(new THREE.Mesh(m.fineOnBolt, this.material));
       root.visible = false;
       this.gun.add(root);
       return w;
@@ -215,7 +222,8 @@ export class ViewModel {
   reset(weapon = this.motion.shown) {
     this.motion.reset(weapon);
     this.trail.clear();
-    this.flashAge = Infinity;
+    this.muzzle.clear();
+    this.seenYaw = null;
     this.heldAge = 0;
   }
 
@@ -226,12 +234,22 @@ export class ViewModel {
 
   fire() {
     this.motion.fire();
-    this.flashAge = 0;
-    const m = this.weapons[this.motion.shown].model;
-    this.flash.position.set(m.muzzle[0], m.muzzle[1], m.muzzle[2] - 0.012);
-    this.star.rotation.z = this.motion.side * 0.4 + this.star.rotation.z + 1.1;
-    const big = this.motion.shown === SIDEARM ? 0.72 : 1;
-    this.flash.scale.setScalar(big * (0.85 + 0.3 * Math.abs(Math.sin(this.star.rotation.z * 7.3))));
+    const id = this.motion.shown;
+    this.muzzle.fire(this.weapons[id].model.muzzle, id === SIDEARM ? 0.72 : 1, id === SIDEARM ? 0 : this.motion.kick.heat);
+  }
+
+  /** The player looks the weapon over. */
+  inspect() {
+    if (!this.reduced) this.motion.inspect();
+  }
+
+  /**
+   * Where the next bullet goes, from the middle of the picture (radians, left and up), in a picture of `fov` degrees up and
+   * down: in a spray the barrel points there, and so do the sights at the eye.
+   */
+  aim(yaw, pitch, fov) {
+    this.motion.kick.aim(yaw, pitch);
+    this.fov = fov;
   }
 
   strike(back) {
@@ -265,6 +283,7 @@ export class ViewModel {
     s.busy = hold !== null;
     s.lift = can !== null && hold === null;
     s.still = this.reduced;
+    s.atEye = sights;
     // A swing is over in a tenth of a second: it is run in small steps, so its trail is a curve at any frame rate.
     const swinging = m.shown === KNIFE && m.swing !== null && m.swingAge < 0.3 && dt > 0 && !this.reduced;
     const steps = swinging ? Math.min(6, Math.ceil(dt / 0.005)) : 1;
@@ -283,24 +302,33 @@ export class ViewModel {
     if (shown) this.poseGun(m, can);
     this.poseHeld(m, hold, dt);
 
-    this.flashAge += dt;
-    this.flash.visible = shown && this.flashAge - dt < FLASH_TIME && sights < 0.5; // at the eye it would stand before the target
+    this.turned[0] = this.seenYaw === null ? 0 : Math.atan2(Math.sin(s.yaw - this.seenYaw), Math.cos(s.yaw - this.seenYaw));
+    this.turned[1] = this.seenYaw === null ? 0 : s.pitch - this.seenPitch;
+    this.seenYaw = s.yaw;
+    this.seenPitch = s.pitch;
+    this.muzzle.update(dt, shown, sights, this.turned, this.gun, this.reduced);
     this.trail.draw(m.shown === KNIFE && shown);
     // The sun stands still in the world, so the light runs over the weapon as the view turns.
-    this.sun.position.copy(this.sunAt).applyQuaternion(this.q.copy(camera.quaternion).invert());
+    this.back.copy(camera.quaternion).invert();
+    this.sun.position.copy(this.sunAt).applyQuaternion(this.back);
+    this.scene.environmentRotation.setFromQuaternion(this.back);
+    this.place.update(this.stored, camera.position, dt);
   }
 
   poseGun(m, can) {
     const g = this.gun;
     g.position.set(m.gun[0], m.gun[1], m.gun[2]);
-    g.rotation.set(m.gun[3], m.gun[4], m.gun[5]);
+    const [left, up] = m.kick.lead;
+    const hip = HIP_LEAD * (1 - this.sights);
+    g.rotation.set(m.gun[3] + up * hip, m.gun[4] + left * hip, m.gun[5]);
     this.weapons.forEach((w, id) => (w.root.visible = id === m.shown));
     const w = this.weapons[m.shown];
     const at = w.model;
-    if (this.sights > 0 && at.sight) this.toEye(g, m, at);
+    if (this.sights > 0 && at.sight) this.toEye(g, m, at, left * hip, up * hip);
     if (w.mag) {
       w.mag.visible = m.magSeen;
       w.mag.position.set(at.magAt[0] + m.mag[0], at.magAt[1] + m.mag[1], at.magAt[2] + m.mag[2]);
+      w.mag.rotation.x = m.magTurn;
     }
     if (w.bolt) w.bolt.position.set(at.boltAt[0], at.boltAt[1], at.boltAt[2] + m.bolt * at.boltTravel);
     w.root.rotation.x = m.shown === KNIFE ? m.spin : 0;
@@ -332,14 +360,23 @@ export class ViewModel {
     this.arm(this.armL, this.b, ELBOW_L);
   }
 
-  /** The weapon on its way to the eye: its sight in the middle of the picture, the stride and the kick much less in it. */
-  toEye(g, m, { sight, eye }) {
+  /**
+   * The weapon on its way to the eye: its sight in the middle of the picture, the stride and the kick much less in it. There it
+   * turns about the eye, so that the sight goes the way of the next bullet. left, up: what its turn has of that already.
+   */
+  toEye(g, m, { sight, eye }, left, up) {
     const k = this.sights;
     const rest = REST[m.shown];
-    const moved = (i) => STEADIED * (m.gun[i] - rest[i]);
+    const moved = (i) => (i === 2 ? STEADIED_BACK : STEADIED) * (m.gun[i] - rest[i]);
     this.a.set(moved(0) - sight[0], moved(1) - sight[1], moved(2) - eye - sight[2]);
     g.position.lerp(this.a, k);
-    g.rotation.set(m.gun[3] + (moved(3) - m.gun[3]) * k, m.gun[4] + (moved(4) - m.gun[4]) * k, m.gun[5] + (moved(5) - m.gun[5]) * k);
+    const way = Math.sin(Math.PI * k); // it swings up in a small arc
+    g.position.y -= 0.008 * way;
+    g.rotation.set(m.gun[3] + up + (moved(3) - m.gun[3]) * k, m.gun[4] + left + (moved(4) - m.gun[4]) * k, m.gun[5] + (moved(5) - m.gun[5]) * k - 0.07 * way);
+    const narrow = Math.tan((FOV * Math.PI) / 360) / Math.tan((this.fov * Math.PI) / 360); // the hands have a lens of their own
+    this.q.setFromEuler(this.e.set(Math.atan(Math.tan(m.kick.lead[1]) * narrow) * k * EYE_LEAD, Math.atan(Math.tan(m.kick.lead[0]) * narrow) * k * EYE_LEAD, 0, "YXZ"));
+    g.position.applyQuaternion(this.q);
+    g.quaternion.premultiply(this.q);
   }
 
   arm(mesh, wrist, elbow) {
@@ -406,6 +443,7 @@ export class ViewModel {
       this.camera.aspect = aspect;
       this.camera.updateProjectionMatrix();
     }
+    this.scene.environment ??= mirrorOf(renderer, this.sunAt);
     const clear = renderer.autoClear;
     renderer.autoClear = false;
     renderer.clearDepth();

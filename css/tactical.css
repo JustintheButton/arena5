@@ -155,7 +155,8 @@ body.tactical {
 .tc-whole { color: var(--tc-letters); opacity: 0.75; }
 .tc-ammo.none { visibility: hidden; }
 .tc-ammo.loading { opacity: 0.55; }
-.tc-ammo.empty .tc-count { color: var(--tc-alarm); }
+.tc-ammo:is(.empty, .few) .tc-count { color: var(--tc-alarm); }
+.tc-health, .tc-count { display: inline-block; transform-origin: 50% 70%; }
 
 .tc-kit { position: absolute; left: 50%; bottom: var(--tc-kit-y); transform: translateX(-50%); display: flex; gap: var(--tc-cell-gap); }
 .tc-cell { display: grid; grid-template-rows: 1fr auto auto; place-items: center; gap: calc(var(--tc-gap) * 1.25); width: var(--tc-cell-w); height: var(--tc-cell-h); padding: calc(var(--tc-gap) * 1.5) 0; background: var(--tc-plate); border-radius: var(--tc-corner); }
@@ -173,6 +174,8 @@ body.tactical {
 .tc-guns { position: absolute; right: var(--tc-guns-x); bottom: var(--tc-guns-y); display: grid; justify-items: end; gap: var(--tc-guns-gap); }
 .tc-gun { display: flex; align-items: center; gap: calc(var(--tc-gap) * 2.5); opacity: 0.5; filter: drop-shadow(0 0 1px var(--tc-dark)); }
 .tc-gun.on { opacity: 1; }
+.tc-guns { transition: opacity 0.15s; }
+.tc-guns.quiet { opacity: 0; transition: opacity 0.9s; }
 .tc-gun .icon { height: var(--tc-gun-h); }
 .tc-gun kbd { width: 0.8em; text-align: right; }
 #tactical .tc-gun kbd { color: var(--tc-letters); }
@@ -236,6 +239,16 @@ body.tactical {
 .tactical #crosshair::before { --bar: var(--ch-width) var(--ch-length); left: calc(var(--ch-width) / -2); top: calc(var(--ch-open) / -2); width: var(--ch-width); height: var(--ch-open); }
 .tactical #crosshair::after { --bar: var(--ch-length) var(--ch-width); left: calc(var(--ch-open) / -2); top: calc(var(--ch-width) / -2); width: var(--ch-open); height: var(--ch-width); }
 .tactical #crosshair:not(.sights) i { left: calc(var(--ch-width) / -2); top: calc(var(--ch-width) / -2); width: var(--ch-width); height: var(--ch-width); background: var(--ch-colour); box-shadow: none; opacity: var(--ch-dot); }
+.tactical #crosshair .ch-code b { position: absolute; }
+.tactical #crosshair.coded::before, .tactical #crosshair.coded::after, .tactical #crosshair.coded:not(.sights) i { display: none; }
+.tactical #crosshair.sights .ch-code, .tactical #crosshair[data-hand="knife"] .ch-code { display: none; }
+.tactical #crosshair.waiting .ch-code { opacity: 0.35; }
+.ch-own { border: 0; margin: 0; padding: 0; min-width: 0; display: contents; }
+.ch-own:disabled > * { opacity: 0.35; }
+.ch-codefield { flex: 1; min-width: 0; font: inherit; font-size: 0.9em; padding: 3px 6px; color: inherit; background: rgb(255 255 255 / 0.08); border: 1px solid rgb(255 255 255 / 0.25); border-radius: 2px; }
+.ch-codefield:focus { outline: none; border-color: currentColor; }
+.ch-said { color: var(--tc-alarm); }
+.ch-said:empty { display: none; }
 .tactical #crosshair.sights i { left: -2px; top: -2px; background: var(--ch-colour); }
 
 /* ---- the settings box ---- */

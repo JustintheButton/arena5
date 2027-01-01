@@ -8,6 +8,9 @@ const SIZE = 512; // px of a layer
 /** The layers of the texture array and the metres one repeat covers. */
 export const LAYER = { plaster: [0, 3], brick: [1, 2], ashlar: [2, 3], paving: [3, 3.1], cobble: [4, 2.1], wood: [5, 2], tile: [6, 2], grass: [7, 3], slate: [8, 3] };
 
+/** How deep a layer's relief is in metres (in its alpha), and how much it shines: the sun on it, and the sky at a low angle. */
+const RELIEF = { plaster: [0.007, 0], brick: [0.012, 0], ashlar: [0.016, 0.04], paving: [0.012, 0.1], cobble: [0.03, 0.14], wood: [0.008, 0.05], grass: [0.03, 0], slate: [0.01, 0.2] };
+
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const step = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
@@ -39,14 +42,14 @@ function rows(size, count, widths, rand, wobble = null, corner = 0.16) {
   return { inside, id, count: next };
 }
 
-/** The layers, row 0 at the foot. `put(i, r, g, b)` writes 0..1. */
+/** The layers, row 0 at the foot. `put(i, r, g, b, high)` writes 0..1; high: how far it stands out, for the relief (RELIEF). */
 const PAINT = {
   // Trowelled plaster: broad soft strokes and hardly any grain.
   plaster(put, rand) {
-    const soft = fbm(SIZE, SIZE, 3, 3, 4, rand), stroke = fbm(SIZE, SIZE, 14, 5, 3, rand);
+    const soft = fbm(SIZE, SIZE, 3, 3, 4, rand), stroke = fbm(SIZE, SIZE, 14, 5, 3, rand), grit = fbm(SIZE, SIZE, 40, 40, 2, rand);
     for (let i = 0; i < SIZE * SIZE; i++) {
       const v = 0.94 + 0.09 * (soft[i] - 0.5) + 0.07 * (stroke[i] - 0.5);
-      put(i, v, v * 0.995, v * 0.985);
+      put(i, v, v * 0.995, v * 0.985, 0.5 + 0.9 * (soft[i] - 0.5) + 1.1 * (stroke[i] - 0.5) + 0.35 * (grit[i] - 0.5));
     }
   },
   brick(put, rand) {
@@ -57,7 +60,7 @@ const PAINT = {
       const [t, warm] = tone[id[i]];
       const m = step(1.2, 3, inside[i]), top = 0.94 + 0.14 * (soft[i] - 0.4);
       const c = [0.72 + 0.06 * warm, 0.49 + 0.09 * warm, 0.40 + 0.08 * warm].map((v) => v * t * top);
-      put(i, c[0] * m + 0.72 * (1 - m), c[1] * m + 0.63 * (1 - m), c[2] * m + 0.54 * (1 - m));
+      put(i, c[0] * m + 0.72 * (1 - m), c[1] * m + 0.63 * (1 - m), c[2] * m + 0.54 * (1 - m), 0.7 * step(0.4, 4.2, inside[i]) + 0.3 * soft[i]);
     }
   },
   ashlar(put, rand) {
@@ -67,7 +70,7 @@ const PAINT = {
     for (let i = 0; i < SIZE * SIZE; i++) {
       const lit = 0.82 + 0.18 * step(0.3, 2.8, inside[i]) + 0.05 * (step(3, 6, inside[i]) - step(6, 12, inside[i]));
       const v = tone[id[i]] * lit * (0.96 + 0.12 * (soft[i] - 0.5));
-      put(i, v * 0.98, v * 0.95, v * 0.89);
+      put(i, v * 0.98, v * 0.95, v * 0.89, 0.62 * step(0, 9, inside[i]) + 0.38 * soft[i]);
     }
   },
   // Big worn slabs, their joints soft and a little sunken.
@@ -78,7 +81,7 @@ const PAINT = {
     for (let i = 0; i < SIZE * SIZE; i++) {
       const [t, warm] = tone[id[i]];
       const v = t * (0.86 + 0.14 * step(0.2, 2.2, inside[i])) * (0.96 + 0.12 * (soft[i] - 0.5));
-      put(i, v * (0.95 + 0.03 * warm), v * 0.93, v * (0.9 - 0.04 * warm));
+      put(i, v * (0.95 + 0.03 * warm), v * 0.93, v * (0.9 - 0.04 * warm), 0.6 * step(0, 5, inside[i]) + 0.4 * soft[i]);
     }
   },
   // Square tiles of slate, half a metre each.
@@ -89,7 +92,7 @@ const PAINT = {
       const i = y * SIZE + x, [t, cool] = tone[Math.floor(y / h) * n + Math.floor(x / h)];
       const e = Math.min(x % h, h - (x % h), y % h, h - (y % h));
       const v = t * (0.8 + 0.2 * step(0.2, 2.4, e)) * (0.95 + 0.16 * (soft[i] - 0.5));
-      put(i, v * (0.93 - 0.03 * cool), v * 0.94, v * (0.94 + 0.04 * cool));
+      put(i, v * (0.93 - 0.03 * cool), v * 0.94, v * (0.94 + 0.04 * cool), 0.55 * step(0, 4.5, e) + 0.3 * soft[i] + 0.15 * t);
     }
   },
   cobble(put, rand) {
@@ -99,7 +102,7 @@ const PAINT = {
     for (let i = 0; i < SIZE * SIZE; i++) {
       const [t, warm] = tone[id[i]];
       const v = t * (0.76 + 0.24 * step(0.4, 5.5, inside[i])) * (0.95 + 0.14 * (soft[i] - 0.5));
-      put(i, v * (0.94 + 0.05 * warm), v * 0.91, v * (0.9 - 0.06 * warm));
+      put(i, v * (0.94 + 0.05 * warm), v * 0.91, v * (0.9 - 0.06 * warm), 0.8 * Math.sqrt(step(0, 15, inside[i])) + 0.2 * soft[i]);
     }
   },
   wood(put, rand) {
@@ -112,7 +115,7 @@ const PAINT = {
         const i = y * SIZE + x;
         const butt = Math.abs(((x - tone[b][1] + SIZE * 1.5) % SIZE) - SIZE / 2);
         const v = tone[b][0] * (0.94 + 0.12 * (streak[i] - 0.5) + 0.08 * (grain[i] - 0.5)) * (0.55 + 0.45 * step(0.3, 2.6, Math.min(e, butt + 0.6)));
-        put(i, v * 0.98, v * 0.9, v * 0.8);
+        put(i, v * 0.98, v * 0.9, v * 0.8, 0.65 * step(0, 4, Math.min(e, butt + 0.6)) + 0.2 * streak[i] + 0.15 * grain[i]);
       }
     }
   },
@@ -135,7 +138,7 @@ const PAINT = {
     const soft = fbm(SIZE, SIZE, 6, 6, 4, rand), tuft = noise(SIZE, SIZE, 40, 40, rand), blade = noise(SIZE, SIZE, 120, 60, rand);
     for (let i = 0; i < SIZE * SIZE; i++) {
       const v = 0.72 + 0.3 * (soft[i] - 0.5) + 0.26 * (tuft[i] - 0.5) + 0.12 * (blade[i] - 0.5);
-      put(i, v * (0.78 + 0.2 * soft[i]), v, v * 0.52);
+      put(i, v * (0.78 + 0.2 * soft[i]), v, v * 0.52, 0.6 * tuft[i] + 0.4 * blade[i]);
     }
   },
 };
@@ -148,10 +151,11 @@ export function townTextures() {
   const data = new Uint8Array(SIZE * SIZE * 4 * names.length).fill(255);
   for (const name of names) {
     const from = LAYER[name][0] * SIZE * SIZE * 4;
-    PAINT[name]((i, r, g, b) => {
+    PAINT[name]((i, r, g, b, high = 0.5) => {
       data[from + 4 * i] = clamp(r) * 255;
       data[from + 4 * i + 1] = clamp(g) * 255;
       data[from + 4 * i + 2] = clamp(b) * 255;
+      data[from + 4 * i + 3] = clamp(high) * 255;
     }, random(100 + LAYER[name][0]));
   }
   const layers = new THREE.DataArrayTexture(data, SIZE, SIZE, names.length);
@@ -259,6 +263,7 @@ export function groundPicture(map, beds) {
 const vec = (hex) => `vec3(${new THREE.Color(hex).toArray().map((v) => v.toFixed(4)).join(", ")})`;
 const num = (v) => Number(v).toFixed(4);
 const lay = (name, uv = "uv", dx = "dx", dy = "dy") => { const [k, m] = LAYER[name]; const s = num(1 / m); return `textureGrad(artLayers, vec3(${uv} * ${s}, ${k}.0), ${dx} * ${s}, ${dy} * ${s}).rgb`; };
+const lift = (name, turned = "false") => `reliefOf = vec4(${LAYER[name][0]}.0, ${num(LAYER[name][1])}, ${num(RELIEF[name][0])}, ${turned} ? 1.0 : 0.0); shine = ${num(RELIEF[name][1])};`;
 const is = (kind) => `k == ${KIND[kind]}`;
 
 const COMMON = `
@@ -268,6 +273,7 @@ varying vec4 vArtEdge;
 varying vec4 vArtInfo;
 varying vec2 vArtFold;
 varying vec2 vArtArea;
+varying vec2 vArtLight;
 varying vec3 vArtTint;`;
 
 /** What is the same for every surface of an area, as lists by the area's number, and the areas' marks: a sun, a leaf, a wave, a diamond. */
@@ -308,8 +314,9 @@ float touch_ = flat_ ? ground.r : mix(${num(p.shade.foot)}, 1.0, smoothstep(0.0,
 touch_ *= mix(${num(p.shade.fold)}, 1.0, smoothstep(0.0, 1.3, min(vArtFold.x, vArtFold.y)));
 if (N.y < -0.5) touch_ *= 0.6;
 float artShade = mix(${num(p.shade.deep)}, 1.0, sky_) * touch_ * roof;
-float artGlow = 0.0;
-vec3 col;
+float artGlow = 0.0, shine = 0.0, sharp = 48.0;
+vec3 col, artN = N;
+vec4 reliefOf = vec4(-1.0, 1.0, 0.0, 0.0); // the layer, the metres of a repeat, its depth, whether it is turned a quarter
 ${p.plain ? `
 col = ${vec(p.plain)};
 if (${is("glass")} || ${is("iron")}) col *= 0.72;
@@ -323,6 +330,7 @@ if (${is("wall")}) {
   vec3 wash = vArtTint;
   float up = step(vArtInfo.z + 0.1, P.y);
   wash = mix(wash, wash * ${vec(c.upper)} * 1.08, up * 0.55);
+  ${lift("plaster")}
   col = wash * mix(vec3(1.0), ${lay("plaster")} * 1.06, ${num(p.texture)});
   col *= mix(vec3(0.93, 0.92, 0.96), vec3(1.06, 1.04, 1.0), m1.r * 0.7 + m2.r * 0.3);
   float damp = smoothstep(1.5, 0.0, h + (m2.g - 0.5) * 1.6);
@@ -335,12 +343,14 @@ if (${is("wall")}) {
   float lip = max(0.0, smoothstep(0.785, 0.80, worn) - bare);
   col = mix(col, col * 1.10, smoothstep(0.77, 0.785, worn) - smoothstep(0.785, 0.80, worn));
   col = mix(col, ${lay("brick")} * A_BRICK[area] * (0.88 + 0.24 * m1.r) * (1.0 - 0.25 * damp), bare);
+  if (bare > 0.5) { ${lift("brick")} }
   col *= 1.0 - 0.22 * lip * (1.0 - bare);
   // Corner stones and the plinth: painted on, flush with the wall.
   float course = floor(P.y / 0.42), long_ = mix(0.34, 0.6, mod(course, 2.0));
   float foot = 0.42 + 0.5 * step(0.45, seed) * fract(seed * 5.7);
   float stone = max(step(eu, long_), step(h, foot));
   if (stone > 0.5) {
+    ${lift("ashlar")}
     vec3 s = ${lay("ashlar")} * A_STONE[area] * (0.9 + 0.16 * m2.r);
     float line_ = h < foot ? smoothstep(foot, foot - 0.04, h) : smoothstep(long_, long_ - 0.035, eu) * smoothstep(0.0, 0.035, min(fract(P.y / 0.42), 1.0 - fract(P.y / 0.42)) * 0.42 + 0.004);
     col = s * mix(0.7, 1.0, line_);
@@ -351,17 +361,21 @@ if (${is("wall")}) {
   col = mix(col, ${lay("grass")} * ${vec(c.ivy)}, clamp(vine * 1.6, 0.0, 0.92));` : ""}
 } else if (${is("paving")} || ${is("cobble")} || ${is("slate")}) {
   vec3 slab = (${is("cobble")} ? ${lay("cobble")} : ${is("slate")} ? ${lay("slate")} : ${lay("paving")}) * A_FLOOR[area];
+  if (${is("cobble")}) { ${lift("cobble")} } else if (${is("slate")}) { ${lift("slate")} } else { ${lift("paving")} }
+  shine *= 0.6 + 0.8 * m2.g;
   col = slab * mix(vec3(0.90, 0.89, 0.93), vec3(1.07, 1.05, 1.0), m1.r * 0.6 + m2.g * 0.4);
   float green = smoothstep(0.42, 0.62, ground.b + (m2.b - 0.5) * 0.7 + (0.55 - slab.g) * 0.35);
   float soil = smoothstep(0.24, 0.42, ground.b + (m2.r - 0.5) * 0.5) * (1.0 - green);
   col = mix(col, ${vec(c.earth)} * (0.8 + 0.4 * m2.g), soil * 0.75);
   col = mix(col, ${lay("grass")} * mix(${vec(c.grass)}, ${vec(c.grassDry)}, m1.g), green);
+  if (green > 0.5) { ${lift("grass")} } shine *= 1.0 - max(green, soil);
   if (e4 < 0.24) { // the curb at a drop: a pale stone, its lip lit
     vec3 s = A_STONE[area] * (0.9 + 0.16 * m2.r);
     col = s * mix(0.72, 1.0, smoothstep(0.24, 0.215, e4)) * (1.0 + 0.16 * smoothstep(0.05, 0.02, e4 + (m2.g - 0.5) * 0.04));
   }
 } else if (${is("stone")} || ${is("well")} || ${is("trim")}) {
   vec3 base = ${is("trim")} ? vec3(0.93) : ${lay("ashlar")};
+  if (!(${is("trim")})) { ${lift("ashlar")} }
   col = base * (${is("trim")} && vArtInfo.y < -1.0 ? vec3(1.0) : A_STONE[area]) * vArtTint * (0.9 + 0.17 * m2.r);
   if (!flat_ && eT < 0.1) col = A_STONE[area] * mix(0.7, 1.06, smoothstep(0.1, 0.075, eT));
   if (flat_ && e4 < 0.05) col *= 1.1;
@@ -375,6 +389,7 @@ if (${is("wall")}) {
   float v2 = min(lv, cell - lv), e = min(eu, v2);
   bool post = eu < v2 && eu < 0.13;
   vec3 plank = post || flat_ ? ${lay("wood", "uv.yx", "dx.yx", "dy.yx")} : ${lay("wood")};
+  ${lift("wood", "(post || flat_)")}
   float frame = 1.0 - smoothstep(0.125, 0.135, e);
   float diag = abs((eL - eR) * 0.5 * cell / max(eL + eR, 0.1) - (lv - cell * 0.5)) ;
   float brace = flat_ ? 0.0 : (1.0 - smoothstep(0.075, 0.085, diag)) * (1.0 - frame);
@@ -384,6 +399,7 @@ if (${is("wall")}) {
   col *= 1.0 + 0.22 * smoothstep(0.03, 0.008, e + (m2.r - 0.5) * 0.02);
   if (eu < 0.15 && v2 < 0.15) col = ${vec(c.iron)} * (0.95 + 0.25 * smoothstep(0.02, 0.0, e));
 } else if (${is("supply")}) {
+  shine = 0.55; sharp = 90.0;
   // Our own supply crate: painted panels, a pale band, its area's mark on it.
   float n = max(1.0, floor((eB + eT) / 1.9 + 0.5)), cell = flat_ ? eB + eT : (eB + eT) / n, lv = flat_ ? eB : mod(eB, cell);
   float v2 = min(lv, cell - lv), e = min(eu, v2);
@@ -409,7 +425,7 @@ if (${is("wall")}) {
   if (area == 0 && eu < 0.2 && v2 < 0.2) col = mix(col, A_CRATE_BAND[area] * 0.8, 0.85);
 } else if (${is("metal")}) {
   float s = min(mod(eL, 1.05), 1.05 - mod(eL, 1.05));
-  col = ${vec(c.metal)} * (0.92 + 0.16 * m2.g);
+  col = ${vec(c.metal)} * (0.92 + 0.16 * m2.g); shine = 0.4 + 0.3 * m2.r; sharp = 26.0;
   if (A_SIGN[area] == 0) { // the pump of the A side: riveted plates of dark iron, a brass pipe round it, gauges
     float w = eL + eR, n = max(1.0, floor(w / 1.5 + 0.5)), c1 = w / n, a1 = mod(eL, c1), s1 = min(a1, c1 - a1), top_ = flat_ ? 9.0 : eT;
     float rows_ = min(abs(top_ - 1.15), min(abs(eB - 0.3), abs(top_ - 0.12)));
@@ -500,19 +516,31 @@ vec3 white_ = mix(${vec(p.snow.shade)}, ${vec(p.snow.light)}, 0.55 + 0.45 * m2.r
 col = mix(col, white_, clamp(snow_, 0.0, 1.0));
 artGlow *= 1.0 - snow_;
 ` : ""}`}
-diffuseColor.rgb = col;`;
+${p.plain ? "" : `if (reliefOf.x >= 0.0 && (abs(N.y) > 0.995 || abs(N.y) < 0.1)) {
+  float wide_ = max(length(dx), length(dy)), e_ = max(reliefOf.y / 400.0, wide_), deep_ = reliefOf.z * (1.0 - smoothstep(0.02, 0.09, wide_));
+  if (deep_ > 0.0) {
+    vec3 T = abs(N.y) > 0.5 ? vec3(1.0, 0.0, 0.0) : abs(N.x) > abs(N.z) ? vec3(0.0, 0.0, -sign(N.x)) : vec3(sign(N.z), 0.0, 0.0), B = abs(N.y) > 0.5 ? vec3(0.0, 0.0, -1.0) : vec3(0.0, 1.0, 0.0);
+    bool turn_ = reliefOf.w > 0.5;
+    vec2 q_ = (turn_ ? uv.yx : uv) / reliefOf.y, gx = (turn_ ? dx.yx : dx) / reliefOf.y, gy = (turn_ ? dy.yx : dy) / reliefOf.y; float s_ = e_ / reliefOf.y;
+    float h0 = textureGrad(artLayers, vec3(q_, reliefOf.x), gx, gy).a, hu = textureGrad(artLayers, vec3(q_ + vec2(s_, 0.0), reliefOf.x), gx, gy).a, hv = textureGrad(artLayers, vec3(q_ + vec2(0.0, s_), reliefOf.x), gx, gy).a;
+    vec2 slope = clamp(vec2(hu - h0, hv - h0) * deep_ / e_, -1.2, 1.2);
+    if (turn_) slope = slope.yx;
+    artN = normalize(N - T * slope.x - B * slope.y);
+  }
+}
+`}diffuseColor.rgb = col;`;
 }
 
 /** The one material of the town. roofs: [x0, z0, x1, z1, y] of what one can stand under. */
-export function townMaterial(p, areas, { layers, mottle }, ground, roofs) {
+export function townMaterial(p, areas, { layers, mottle }, ground, roofs, light) {
   const material = new THREE.MeshLambertMaterial();
   const uniforms = {
-    artLayers: { value: layers }, artMottle: { value: mottle }, artGround: { value: ground.texture }, artRect: { value: ground.rect },
+    artLayers: { value: layers }, artMottle: { value: mottle }, artGround: { value: ground.texture }, artRect: { value: ground.rect }, ...light,
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", `#include <common>\nattribute vec4 artEdge;\nattribute vec4 artInfo;\nattribute vec2 artFold;\nattribute vec2 artArea;\nattribute vec3 color;${COMMON}`)
+      .replace("#include <common>", `#include <common>\nattribute vec4 artEdge;\nattribute vec4 artInfo;\nattribute vec2 artFold;\nattribute vec2 artArea;\nattribute vec2 artLight;\nattribute vec3 color;${COMMON}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>
 vArtPos = (modelMatrix * vec4(position, 1.0)).xyz;
 vArtNormal = normal;
@@ -520,17 +548,34 @@ vArtEdge = artEdge;
 vArtInfo = artInfo;
 vArtFold = artFold;
 vArtArea = artArea;
+vArtLight = artLight;
 vArtTint = color;`);
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>
 uniform highp sampler2DArray artLayers;
 uniform sampler2D artMottle;
 uniform sampler2D artGround;
-uniform vec4 artRect;${COMMON}
+uniform vec4 artRect;
+uniform sampler2D artLightMap;
+uniform float artLightOn;
+uniform float artLightScale;
+uniform vec3 artSun;${COMMON}
 ${areasGlsl(areas)}`)
       .replace("#include <map_fragment>", paintGlsl(p, roofs))
-      .replace("#include <aomap_fragment>", `reflectedLight.indirectDiffuse *= artShade${p.plain ? "" : " * A_SHADE[area]"};
-reflectedLight.directDiffuse *= mix(1.0, artShade, 0.35);
+      .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize((viewMatrix * vec4(artN, 0.0)).xyz);")
+      .replace("#include <aomap_fragment>", `if (artLightOn > 0.5) {
+  vec3 stored = texture2D(artLightMap, vArtLight).rgb;
+  stored *= stored * artLightScale;
+  reflectedLight.indirectDiffuse = diffuseColor.rgb * stored * (1.0 + 0.9 * (artN.y - N.y));
+  if (shine > 0.0) { // the sun on worn stone, steel and glass, and the sky in it at a low angle
+    vec3 eye_ = normalize(cameraPosition - P), sunIn = reflectedLight.directDiffuse / max(diffuseColor.rgb, vec3(0.03));
+    float low_ = pow(1.0 - clamp(dot(artN, eye_), 0.0, 1.0), 4.0);
+    totalEmissiveRadiance += shine * (sunIn * pow(max(dot(artN, normalize(eye_ + artSun)), 0.0), sharp) * 1.6 + stored * low_ * 0.9);
+  }
+} else {
+  reflectedLight.indirectDiffuse *= artShade${p.plain ? "" : " * A_SHADE[area]"};
+  reflectedLight.directDiffuse *= mix(1.0, artShade, 0.35);
+}
 totalEmissiveRadiance += col * artGlow;`);
   };
   material.customProgramCacheKey = () => `town:${p.name}`;

@@ -502,7 +502,7 @@ export function paintedWeapon(id) {
   let g = guns.get(id);
   if (!g) {
     const m = weaponModel(id);
-    guns.set(id, (g = { ...m, body: paint(m.body, []), mag: m.mag && paint(m.mag, []), bolt: m.bolt && paint(m.bolt, []) }));
+    guns.set(id, (g = { ...m, body: paint(m.body, []), mag: m.mag && paint(m.mag, []), bolt: m.bolt && paint(m.bolt, []) })); // `fine` stays as it is
   }
   return g;
 }

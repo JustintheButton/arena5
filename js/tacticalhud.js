@@ -6,6 +6,9 @@
 import { ABILITIES, AGENT_NAMES, CHARGES, KILLS_BACK, agentRow, agentsOf, backByKills } from "./agents.js";
 import { EMBLEMS } from "./emblems.js";
 import { handsView, LOW_HEALTH } from "./hands.js";
+
+const GUNS_MS = 3200; // how long the three weapons stand after a switch
+const FEW = 0.3; // of the magazine: from here on the count is red
 import { icon, WEAPON_KINDS, WEAPON_NAMES } from "./icons.js";
 import { keyFor } from "./keybinds.js";
 import { ASCENT_PLACES } from "./ascentplaces.js";
@@ -260,6 +263,8 @@ export class TacticalHud {
     if (this.changed("health", health)) {
       this.health.textContent = String(health);
       this.healthFill.style.transform = `scaleX(${Math.max(0, Math.min(1, p.health / this.hello.rules.max_health)).toFixed(3)})`;
+      if (health < (this.hadHealth ?? 0)) this.health.animate?.([{ transform: "scale(1.22)", color: "var(--tc-alarm)" }, { transform: "scale(1)" }], { duration: 260, easing: "ease-out" });
+      this.hadHealth = health;
       this.root.classList.toggle("low", health > 0 && health <= LOW_HEALTH);
     }
     const armor = Math.ceil(p.armor);
@@ -271,9 +276,14 @@ export class TacticalHud {
 
   updateHands(p, spare = null) {
     const view = handsView(p, this.hello);
-    if (this.changed("gun", view.kind)) [...this.guns.children].forEach((g, k) => g.classList.toggle("on", WEAPON_KINDS[k] === view.kind));
+    if (this.changed("gun", view.kind)) this.gunsSince = performance.now();
+    if (this.changed("gunsQuiet", performance.now() - this.gunsSince > GUNS_MS)) this.guns.classList.toggle("quiet", performance.now() - this.gunsSince > GUNS_MS);
+    if (this.changed("gunOn", view.kind)) [...this.guns.children].forEach((g, k) => g.classList.toggle("on", WEAPON_KINDS[k] === view.kind));
     if (this.changed("ammo", `${view.ammo}|${view.magazine}|${spare}|${view.kind}`)) {
       this.ammo.classList.toggle("none", view.magazine === null);
+      this.ammo.classList.toggle("few", view.magazine !== null && view.ammo > 0 && view.ammo <= FEW * view.magazine);
+      if (this.hadAmmo?.kind === view.kind && view.ammo > this.hadAmmo.ammo) this.count.animate?.([{ transform: "scale(1)", color: "var(--tc-own)" }, { transform: "scale(1.45)", color: "var(--tc-own)", offset: 0.2 }, { transform: "scale(1)" }], { duration: 420, easing: "ease-out" }); // the magazine is full again
+      this.hadAmmo = { kind: view.kind, ammo: view.ammo };
       this.count.textContent = String(view.ammo ?? "");
       this.whole.textContent = view.magazine === null ? "" : spare ? spareText(spare[view.kind === "sidearm" ? 1 : 0]) : `/ ${view.magazine}`;
     }

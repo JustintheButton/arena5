@@ -8,7 +8,8 @@
 //
 // Poses are [x, y, z, rx, ry, rz]: metres in view space (right, up, back) and radians, turned Y then X then Z; a positive
 // rx lifts the muzzle, a positive ry turns it left, a positive rz rolls it left.
-import { Spring, Springs, sampleTrack, smooth } from "./springs.js";
+import { GunKick } from "./gunkick.js";
+import { Spring, Springs, flowTrack, sampleTrack, smooth } from "./springs.js";
 import { KNIFE, RIFLE, SIDEARM, drawProgress, reloadProgress } from "./weapons.js";
 
 /** Where each weapon rests, from the eye. */
@@ -32,88 +33,134 @@ const RUN = 5.5; // m/s, the rifle's run
 // ---- the draws, over the weapon's draw time (0 to 1): the weapon's offset from rest ----
 const DRAW = [
   [
-    [0, ...RISE[RIFLE]], [0.1, ...RISE[RIFLE]],
-    [0.31, -0.012, 0.012, 0.0, 0.035, 0.07, -0.34], [0.5, -0.014, 0.012, -0.004, 0.03, 0.07, -0.38],
-    [0.62, -0.01, 0.002, 0.034, 0.02, 0.05, -0.32], [0.7, -0.004, 0.006, -0.014, 0.03, 0.01, -0.1],
-    [0.86, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0],
+    [0, ...RISE[RIFLE]], [0.07, ...RISE[RIFLE]],
+    [0.25, -0.008, 0.02, -0.012, 0.15, 0.05, -0.2], [0.38, -0.014, 0.018, -0.008, 0.07, 0.085, -0.38], [0.455, -0.015, 0.014, -0.006, 0.05, 0.09, -0.42],
+    [0.545, -0.012, 0.004, 0.036, 0.03, 0.075, -0.46], [0.6, -0.006, 0.012, -0.02, 0.06, 0.05, -0.3], [0.73, 0.001, -0.003, 0.002, -0.012, -0.008, 0.035],
+    [0.87, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0],
   ],
   [
-    [0, ...RISE[SIDEARM]], [0.13, ...RISE[SIDEARM]],
-    [0.38, 0.0, 0.03, 0.0, 0.2, 0.05, -0.32], [0.56, -0.006, 0.026, 0.012, 0.17, 0.06, -0.46],
-    [0.68, -0.006, 0.014, 0.04, 0.08, 0.04, -0.36], [0.76, -0.004, 0.008, -0.014, 0.05, 0.02, -0.08],
-    [0.9, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0],
+    [0, ...RISE[SIDEARM]], [0.1, ...RISE[SIDEARM]],
+    [0.34, 0.0, 0.04, -0.006, 0.3, 0.04, -0.22], [0.5, -0.006, 0.034, 0.008, 0.2, 0.06, -0.48], [0.56, -0.006, 0.03, 0.01, 0.18, 0.06, -0.5],
+    [0.65, -0.006, 0.014, 0.042, 0.08, 0.04, -0.42], [0.72, -0.003, 0.014, -0.018, 0.09, 0.02, -0.12], [0.82, 0, -0.003, 0.002, -0.015, -0.005, 0.03],
+    [0.93, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0],
   ],
   [
-    [0, ...RISE[KNIFE]], [0.16, ...RISE[KNIFE]],
-    [0.46, 0.0, 0.03, -0.02, 0.12, 0.02, -0.2], [0.7, -0.004, 0.006, 0, 0.04, 0, -0.05],
-    [0.88, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0],
+    [0, ...RISE[KNIFE]], [0.12, ...RISE[KNIFE]],
+    [0.42, -0.012, 0.045, -0.03, 0.2, 0.06, -0.34], [0.66, 0.002, 0.004, 0.004, -0.03, -0.02, 0.06],
+    [0.84, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0],
   ],
 ];
 // ...the left hand meanwhile, in the weapon's space: [time, from which point, x, y, z, rx, ry, rz] (LEFT_POINTS)...
 const DRAW_LEFT = [
   [
-    [0, "support", 0, 0, 0, 0, 0, 0], [0.3, "support", 0, 0, 0, 0, 0, 0], [0.46, "bolt", -0.03, -0.004, 0.0, 0.2, 0.2, -1.2],
-    [0.53, "bolt", -0.03, -0.004, 0.0, 0.2, 0.2, -1.2], [0.63, "bolt", -0.034, -0.002, 0.078, 0.2, 0.3, -1.2],
-    [0.68, "bolt", -0.06, -0.004, 0.09, 0.2, 0.3, -1.1], [0.86, "support", 0, 0, 0, 0, 0, 0], [1, "support", 0, 0, 0, 0, 0, 0],
+    [0, "support", 0, 0, 0, 0, 0, 0], [0.22, "support", 0, 0, 0, 0, 0, 0], [0.31, "bolt", -0.075, -0.03, -0.03, 0.2, 0.2, -1.0], [0.4, "bolt", -0.032, -0.004, -0.004, 0.2, 0.2, -1.2],
+    [0.455, "bolt", -0.03, -0.004, 0.0, 0.2, 0.2, -1.2], [0.545, "bolt", -0.034, -0.002, 0.08, 0.2, 0.3, -1.2],
+    [0.61, "bolt", -0.085, -0.02, 0.1, 0.2, 0.3, -0.95], [0.78, "support", 0, 0, 0, 0, 0, 0], [1, "support", 0, 0, 0, 0, 0, 0],
   ],
   [
-    [0, "support", 0, 0, 0, 0, 0, 0], [0.36, "support", 0, 0, 0, 0, 0, 0], [0.54, "bolt", -0.022, 0.034, 0.03, 0.1, 0.35, -1.75],
-    [0.6, "bolt", -0.022, 0.034, 0.03, 0.1, 0.35, -1.75], [0.69, "bolt", -0.024, 0.036, 0.068, 0.1, 0.35, -1.75],
-    [0.74, "bolt", -0.06, 0.02, 0.08, 0.1, 0.35, -1.4], [0.9, "support", 0, 0, 0, 0, 0, 0], [1, "support", 0, 0, 0, 0, 0, 0],
+    [0, "support", 0, 0, 0, 0, 0, 0], [0.28, "support", 0, 0, 0, 0, 0, 0], [0.5, "bolt", -0.022, 0.034, 0.028, 0.1, 0.35, -1.75],
+    [0.56, "bolt", -0.022, 0.034, 0.03, 0.1, 0.35, -1.75], [0.65, "bolt", -0.024, 0.036, 0.068, 0.1, 0.35, -1.75],
+    [0.71, "bolt", -0.07, 0.01, 0.085, 0.1, 0.35, -1.3], [0.88, "support", 0, 0, 0, 0, 0, 0], [1, "support", 0, 0, 0, 0, 0, 0],
   ],
   null,
 ];
 // ...and the bolt, or the slide: 0 shut, 1 all the way back.
 const DRAW_BOLT = [
-  [[0, 0], [0.53, 0], [0.625, 1], [0.645, 1], [0.66, 0], [1, 0]],
-  [[0, 0], [0.6, 0], [0.7, 1], [0.725, 1], [0.745, 0], [1, 0]],
+  [[0, 0], [0.46, 0], [0.545, 1], [0.56, 1], [0.575, 0], [1, 0]],
+  [[0, 0], [0.565, 0], [0.65, 1], [0.67, 1], [0.685, 0], [1, 0]],
   [[0, 0], [1, 0]],
 ];
-/** The knife turns once round in the fingers on its way up. */
-const KNIFE_SPIN = [[0, Math.PI * 2], [0.2, Math.PI * 2], [0.74, 0], [1, 0]];
+/** The knife turns round in the fingers on its way up. */
+const KNIFE_SPIN = [[0, Math.PI * 2], [0.16, Math.PI * 2], [0.62, 0], [1, 0]];
 
 // ---- the reloads, over the reload time ----
 const RELOAD = [
   [
-    [0, 0, 0, 0, 0, 0, 0], [0.1, 0.004, 0.036, -0.045, 0.02, 0.03, -0.5], [0.2, 0.0, 0.05, -0.05, 0.02, 0.02, -0.6],
-    [0.42, 0.002, 0.036, -0.045, 0.02, 0.03, -0.5], [0.6, 0.0, 0.046, -0.05, 0.02, 0.02, -0.58], [0.645, 0.0, 0.062, -0.05, 0.035, 0.02, -0.58],
-    [0.72, 0.0, 0.02, -0.02, 0.02, 0.05, -0.4], [0.8, -0.006, 0.014, 0.0, 0.03, 0.06, -0.36], [0.86, -0.006, 0.004, 0.036, 0.02, 0.05, -0.3],
-    [0.905, -0.004, 0.006, -0.014, 0.03, 0.01, -0.08], [0.97, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0], [0.04, 0.001, -0.006, 0.004, -0.02, -0.005, 0.03], [0.14, -0.012, 0.042, -0.05, 0.05, 0.045, -0.5], [0.18, -0.012, 0.038, -0.048, 0.02, 0.045, -0.56],
+    [0.25, -0.01, 0.05, -0.052, 0.09, 0.041, -0.47], [0.4, -0.016, 0.039, -0.046, 0.05, 0.059, -0.54], [0.51, -0.013, 0.036, -0.044, 0.03, 0.054, -0.6],
+    [0.565, -0.012, 0.05, -0.05, 0.09, 0.045, -0.54], [0.66, -0.01, 0.018, -0.022, 0.02, 0.09, -0.4], [0.725, -0.01, 0.022, -0.008, 0.05, 0.095, -0.42],
+    [0.775, -0.01, 0.01, 0.034, 0.03, 0.08, -0.46], [0.81, -0.006, 0.018, -0.02, 0.06, 0.05, -0.3], [0.885, 0.001, -0.004, 0.002, -0.012, -0.006, 0.03],
+    [0.955, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0],
   ],
   [
-    [0, 0, 0, 0, 0, 0, 0], [0.12, 0.006, 0.062, 0.0, 0.22, 0.04, -0.42], [0.3, 0.006, 0.058, 0.0, 0.24, 0.05, -0.46],
-    [0.52, 0.006, 0.06, 0.0, 0.2, 0.05, -0.48], [0.575, 0.006, 0.08, 0.0, 0.25, 0.05, -0.48], [0.68, -0.004, 0.024, 0.02, 0.14, 0.05, -0.42],
-    [0.8, -0.008, 0.008, 0.045, 0.08, 0.05, -0.32], [0.86, -0.004, 0.008, -0.012, 0.05, 0.02, -0.06], [0.95, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0], [0.04, 0.0, -0.005, 0.004, -0.04, 0, 0.03], [0.14, 0.004, 0.075, 0.0, 0.32, 0.06, -0.36], [0.19, 0.008, 0.066, 0.004, 0.26, 0.02, -0.52],
+    [0.34, 0.004, 0.074, -0.002, 0.3, 0.07, -0.42], [0.47, 0.004, 0.066, 0.0, 0.24, 0.08, -0.5], [0.535, 0.005, 0.084, -0.004, 0.32, 0.06, -0.46],
+    [0.66, -0.004, 0.036, 0.014, 0.18, 0.06, -0.44], [0.73, -0.006, 0.026, 0.032, 0.13, 0.05, -0.42], [0.79, -0.003, 0.02, -0.018, 0.12, 0.02, -0.14],
+    [0.88, 0, -0.003, 0.002, -0.015, -0.004, 0.025], [0.955, 0, 0, 0, 0, 0, 0], [1, 0, 0, 0, 0, 0, 0],
   ],
   null,
 ];
 const RELOAD_LEFT = [
   [
-    [0, "support", 0, 0, 0, 0, 0, 0], [0.1, "mag", -0.012, -0.07, -0.01, 0.2, 0.1, -1.1], [0.15, "mag", -0.008, -0.07, -0.01, 0.2, 0.1, -1.2],
-    [0.2, "mag", -0.02, -0.15, 0.01, 0.2, 0.1, -1.2], [0.31, "mag", -0.12, -0.42, 0.14, 0.4, 0.2, -1.0], [0.4, "mag", -0.12, -0.42, 0.14, 0.4, 0.2, -1.0],
-    [0.55, "mag", -0.016, -0.14, 0.012, 0.2, 0.1, -1.2], [0.645, "mag", -0.008, -0.07, -0.01, 0.2, 0.1, -1.2], [0.68, "mag", -0.03, -0.07, -0.01, 0.2, 0.1, -1.1],
-    [0.76, "bolt", -0.03, -0.004, 0.0, 0.2, 0.2, -1.2], [0.8, "bolt", -0.03, -0.004, 0.0, 0.2, 0.2, -1.2], [0.87, "bolt", -0.034, -0.002, 0.078, 0.2, 0.3, -1.2],
-    [0.9, "bolt", -0.06, -0.004, 0.09, 0.2, 0.3, -1.1], [0.98, "support", 0, 0, 0, 0, 0, 0], [1, "support", 0, 0, 0, 0, 0, 0],
+    [0, "support", 0, 0, 0, 0, 0, 0], [0.03, "support", 0, 0, 0, 0, 0, 0], [0.085, "mag", -0.06, -0.06, -0.1, 0.1, 0.05, -0.7], [0.135, "mag", -0.012, -0.07, -0.012, 0.2, 0.1, -1.1],
+    [0.17, "mag", -0.008, -0.07, -0.01, 0.2, 0.1, -1.2], [0.215, "mag", -0.022, -0.135, -0.018, 0.25, 0.1, -1.2], [0.295, "mag", -0.14, -0.42, 0.14, 0.4, 0.2, -1.0],
+    [0.35, "mag", -0.14, -0.42, 0.14, 0.4, 0.2, -1.0], [0.475, "mag", -0.03, -0.155, -0.014, 0.25, 0.1, -1.2], [0.53, "mag", -0.014, -0.128, -0.014, 0.22, 0.1, -1.2],
+    [0.565, "mag", -0.008, -0.068, -0.01, 0.2, 0.1, -1.2], [0.59, "mag", -0.01, -0.072, -0.01, 0.2, 0.1, -1.2], [0.635, "mag", -0.075, -0.06, -0.03, 0.2, 0.1, -1.0],
+    [0.7, "bolt", -0.034, -0.004, -0.004, 0.2, 0.2, -1.2], [0.725, "bolt", -0.03, -0.004, 0.0, 0.2, 0.2, -1.2], [0.775, "bolt", -0.034, -0.002, 0.08, 0.2, 0.3, -1.2],
+    [0.815, "bolt", -0.085, -0.02, 0.1, 0.2, 0.3, -0.95], [0.905, "support", 0, 0, 0, 0, 0, 0], [1, "support", 0, 0, 0, 0, 0, 0],
   ],
   [
-    [0, "support", 0, 0, 0, 0, 0, 0], [0.16, "mag", -0.12, -0.4, 0.12, 0.3, 0.2, -0.6], [0.34, "mag", -0.12, -0.4, 0.12, 0.3, 0.2, -0.6],
-    [0.48, "mag", -0.004, -0.17, 0.012, 0.2, 0.1, -0.3], [0.575, "mag", 0, -0.075, 0.012, 0.2, 0.1, -0.2], [0.62, "mag", -0.02, -0.09, 0.012, 0.2, 0.1, -0.4],
-    [0.72, "bolt", -0.018, 0.026, 0.012, 0.1, 0.3, -1.6], [0.8, "bolt", -0.02, 0.028, 0.05, 0.1, 0.3, -1.6], [0.84, "bolt", -0.05, 0.02, 0.07, 0.1, 0.3, -1.4],
-    [0.95, "support", 0, 0, 0, 0, 0, 0], [1, "support", 0, 0, 0, 0, 0, 0],
+    [0, "support", 0, 0, 0, 0, 0, 0], [0.05, "support", 0, 0, 0, 0, 0, 0], [0.17, "mag", -0.12, -0.38, 0.12, 0.3, 0.2, -0.6], [0.31, "mag", -0.12, -0.4, 0.12, 0.3, 0.2, -0.6],
+    [0.45, "mag", -0.008, -0.16, 0.012, 0.2, 0.1, -0.3], [0.49, "mag", -0.003, -0.135, 0.012, 0.2, 0.1, -0.25], [0.53, "mag", 0, -0.073, 0.012, 0.2, 0.1, -0.2],
+    [0.56, "mag", 0, -0.076, 0.012, 0.2, 0.1, -0.2], [0.6, "mag", -0.045, -0.06, 0.02, 0.2, 0.1, -0.7],
+    [0.67, "bolt", -0.02, 0.028, 0.012, 0.1, 0.3, -1.6], [0.735, "bolt", -0.022, 0.03, 0.05, 0.1, 0.3, -1.6], [0.785, "bolt", -0.06, 0.012, 0.075, 0.1, 0.3, -1.3],
+    [0.91, "support", 0, 0, 0, 0, 0, 0], [1, "support", 0, 0, 0, 0, 0, 0],
   ],
   null,
 ];
 const RELOAD_BOLT = [
-  [[0, 0], [0.8, 0], [0.868, 1], [0.878, 1], [0.892, 0], [1, 0]],
-  [[0, 1], [0.8, 1], [0.812, 1], [0.826, 0], [1, 0]], // an empty sidearm's slide stands open until it is let go
+  [[0, 0], [0.728, 0], [0.775, 1], [0.784, 1], [0.79, 0], [1, 0]],
+  [[0, 1], [0.745, 1], [0.752, 1], [0.76, 0], [1, 0]], // an empty sidearm's slide stands open until it is let go
   [[0, 0], [1, 0]],
 ];
 /** Where the magazine is over a reload: in the left hand from `out` to `in`, out of sight from `gone` to `back`. */
 const MAG = [
-  { out: 0.15, gone: 0.31, back: 0.4, in: 0.645, falls: false },
-  { out: 0.08, gone: 0.24, back: 0.34, in: 0.575, falls: true }, // the sidearm's old one just drops out
+  { out: 0.17, gone: 0.295, back: 0.35, in: 0.565, falls: false },
+  { out: 0.08, gone: 0.24, back: 0.31, in: 0.53, falls: true }, // the sidearm's old one just drops out
   null,
 ];
+/** How far its foot is swung forward: the rifle's is rocked out and rocked in again (radians). */
+const MAG_TURN = [
+  [[0, 0], [0.165, 0], [0.2, 0.3], [0.295, 0.55], [0.35, 0.5], [0.51, 0.34], [0.56, 0], [1, 0]],
+  [[0, 0], [0.09, 0], [0.24, -0.5], [0.3, -0.5], [0.32, 0.25], [0.48, 0.05], [0.52, 0], [1, 0]],
+  null,
+];
+
+// ---- looking the weapon over, in seconds: one side of it, the other, and back. Any use of the hands ends it. ----
+const INSPECT = [
+  [
+    [0, 0, 0, 0, 0, 0, 0], [0.12, 0.004, -0.008, 0.006, -0.03, -0.04, 0.05], [0.5, -0.05, 0.02, -0.03, 0.125, 0.78, -0.06], [0.8, -0.055, 0.024, -0.035, 0.105, 0.92, -0.16],
+    [1.5, -0.052, 0.02, -0.03, 0.065, 0.98, -0.32], [1.68, -0.05, 0.01, -0.02, 0.035, 0.9, -0.3], [2.1, -0.18, 0.018, -0.05, 0.105, -0.62, 0.3], [2.35, -0.19, 0.022, -0.055, 0.125, -0.74, 0.38],
+    [2.95, -0.185, 0.016, -0.05, 0.085, -0.7, 0.48], [3.38, -0.004, 0.004, 0.006, -0.02, 0.03, -0.05], [3.6, 0, 0, 0, 0, 0, 0],
+  ],
+  [
+    [0, 0, 0, 0, 0, 0, 0], [0.1, 0.004, -0.006, 0.004, -0.06, -0.03, 0.05], [0.42, -0.03, 0.016, 0.03, 0.27, 0.72, -0.1], [0.62, -0.032, 0.018, 0.03, 0.23, 0.84, -0.2],
+    [1.05, -0.03, 0.014, 0.034, 0.19, 0.8, -0.34], [1.2, -0.028, 0.01, 0.05, 0.15, 0.76, -0.36], [1.5, -0.03, 0.016, 0.026, 0.23, 0.8, -0.26], [1.85, -0.085, 0.022, 0.02, 0.29, -0.7, 0.34],
+    [2.35, -0.083, 0.016, 0.022, 0.23, -0.64, 0.46], [2.72, -0.002, 0.004, 0.004, -0.03, 0.03, -0.05], [2.9, 0, 0, 0, 0, 0, 0],
+  ],
+  [
+    [0, 0, 0, 0, 0, 0, 0], [0.1, 0.004, -0.012, 0.004, -0.06, 0, 0.06], [0.4, -0.02, 0.01, -0.02, 0.05, 0.1, -0.2], [0.95, -0.022, 0.014, -0.02, 0.01, 0.16, -0.24],
+    [1.25, -0.04, 0.02, -0.03, -0.21, 0.72, -0.5], [1.95, -0.038, 0.016, -0.028, -0.25, 0.84, -0.9], [2.3, -0.006, 0.004, 0, 0.02, 0.02, -0.06], [2.5, 0, 0, 0, 0, 0, 0],
+  ],
+];
+const INSPECT_LEFT = [
+  null,
+  [
+    [0, "support", 0, 0, 0, 0, 0, 0], [0.7, "support", -0.06, -0.1, 0.05, 0, 0.1, -0.4], [0.96, "bolt", -0.022, 0.034, 0.028, 0.1, 0.35, -1.75], [1.04, "bolt", -0.022, 0.034, 0.028, 0.1, 0.35, -1.75],
+    [1.2, "bolt", -0.022, 0.035, 0.05, 0.1, 0.35, -1.75], [1.36, "bolt", -0.022, 0.035, 0.05, 0.1, 0.35, -1.75], [1.44, "bolt", -0.022, 0.034, 0.03, 0.1, 0.35, -1.75], [1.7, "support", -0.06, -0.1, 0.05, 0, 0.1, -0.4],
+    [2.3, "support", -0.06, -0.1, 0.05, 0, 0.1, -0.4], [2.7, "support", 0, 0, 0, 0, 0, 0], [2.9, "support", 0, 0, 0, 0, 0, 0],
+  ],
+  null,
+];
+/** How far the left hand lets go meanwhile. */
+const INSPECT_FREE = [
+  [[0, 0], [1.6, 0], [1.95, 1], [2.9, 1], [3.3, 0], [3.6, 0]],
+  [[0, 0], [0.15, 0], [0.45, 1], [0.7, 1], [0.92, 0], [1.46, 0], [1.75, 1], [2.3, 1], [2.68, 0], [2.9, 0]],
+  null,
+];
+const INSPECT_BOLT = [[[0, 0], [1, 0]], [[0, 0], [1.05, 0], [1.2, 0.6], [1.37, 0.6], [1.42, 0], [2.9, 0]], [[0, 0], [1, 0]]];
+const INSPECT_SPIN = [[0, 0], [0.34, 0], [0.62, Math.PI * 2], [0.68, Math.PI * 2], [0.96, Math.PI * 4], [2.5, Math.PI * 4]];
+const INSPECT_CUES = [[[0.1, "switch"], [1.75, "switch"]], [[0.1, "switch"], [1.415, "slide"]], [[0.3, "blade"]]];
 
 // ---- the knife, in seconds from the swing: the hit is already done, so the blade starts across at once ----
 // Between two slashes the hand waits on the side it ended on; the next one comes back from there.
@@ -135,18 +182,15 @@ const BACKHAND_WITHIN = 0.95; // a swing this soon after a slash comes back the 
 
 // ---- the sounds of one's own hands, each at its place in the movement ----
 const DRAW_CUES = [
-  [[0.02, "switch"], [0.65, "rack"]], [[0.02, "switch"], [0.735, "slide"]], [[0.02, "switch"], [0.3, "blade"]],
+  [[0.02, "switch"], [0.565, "rack"]], [[0.02, "switch"], [0.675, "slide"]], [[0.02, "switch"], [0.3, "blade"]],
 ];
 const RELOAD_CUES = [
-  [[0.16, "magout"], [0.645, "magin"], [0.885, "rack"]], [[0.08, "magout"], [0.575, "magin"], [0.815, "slide"]], [],
+  [[0.17, "magout"], [0.56, "magin"], [0.78, "rack"]], [[0.08, "magout"], [0.525, "magin"], [0.75, "slide"]], [],
 ];
-
-/** The push of a shot on [x, y, z, rx, ry, rz], as speeds; the sideways ones change sides from shot to shot. */
-const KICK = [
-  [0.1, 0.12, 1.55, 1.5, 0.35, 0.9],
-  [0.08, 0.35, 1.3, 5.6, 0.4, 1.1],
-  [0, 0, 0, 0, 0, 0],
-];
+/** ...and what each of them does to the weapon: pushes on its pose, [which of the six, speed]. */
+const KNOCKS = { magout: [[1, -0.5], [5, -1.6]], magin: [[1, 0.95], [3, 1.9], [5, 1.3]], rack: [[2, -0.95], [3, -1.1], [5, 1.5]], slide: [[2, -0.8], [3, -2.2], [5, 1.2]] };
+const KNOCK_SHARE = [1, 0.8, 0]; // of them by weapon
+const READY = -0.35; // m/s: pushed home when it can be used
 
 function compileLeft(rows, points) {
   return rows && rows.map(([t, at, x, y, z, rx, ry, rz]) => {
@@ -164,13 +208,15 @@ export class ViewMotion {
     this.points = points;
     this.drawLeft = DRAW_LEFT.map((rows, id) => compileLeft(rows, points[id]));
     this.reloadLeft = RELOAD_LEFT.map((rows, id) => compileLeft(rows, points[id]));
+    this.inspectLeft = INSPECT_LEFT.map((rows, id) => compileLeft(rows, points[id]));
     // What to draw, refreshed by update().
     this.shown = RIFLE; // the weapon in sight
     this.gun = new Float64Array(6); // its pose
     this.left = new Float64Array(6); // the left hand's, in the weapon's space...
     this.free = 0; // ...and how far it has let go of the weapon (0 to 1): the knife, a canister held up
     this.lift = 0; // a canister held up (0 to 1)
-    this.mag = new Float64Array(3); // the magazine's offset from its place
+    this.mag = new Float64Array(3); // the magazine's offset from its place...
+    this.magTurn = 0; // ...and how far its foot is swung forward
     this.magSeen = true;
     this.bolt = 0; // 0 shut, 1 back
     this.spin = 0; // the knife's turn in the fingers
@@ -181,12 +227,12 @@ export class ViewMotion {
 
     this.track = new Springs(6); // the draw's, reload's and swing's part
     this.leftTrack = new Springs(6);
-    this.kick = new Springs(6);
+    this.kick = new GunKick(); // what shots do to it (gunkick.js)
     this.freeSpring = new Spring();
     this.liftSpring = new Spring();
     this.lowSpring = new Spring();
     this.magHold = new Spring(); // 1: the magazine is in the left hand
-    this.sway = new Springs(4); // the view's turn: x, y, ry, rx
+    this.sway = new Springs(5); // the view's turn: x, y, ry, rx, rz
     this.lean = new Springs(3); // x, z, rz with the strafe and the run
     this.airSpring = new Spring();
     this.paceSpring = new Spring();
@@ -197,7 +243,7 @@ export class ViewMotion {
     this.leftTarget = new Float64Array(6);
     this.one = new Float64Array(1);
     this.zero = new Float64Array(6);
-    this.swayTarget = new Float64Array(4);
+    this.swayTarget = new Float64Array(5);
     this.leanTarget = new Float64Array(3);
     this.magFrom = new Float64Array(3);
     this.reset();
@@ -211,12 +257,14 @@ export class ViewMotion {
     const s = this.points[weapon].support;
     this.leftTarget.set([s[0], s[1], s[2], 0, 0, 0]);
     this.leftTrack.set(this.leftTarget);
-    this.kick.set(this.zero);
+    this.kick.reset();
+    this.inspecting = null; // seconds since the player began to look the weapon over, or null
+    this.breath = 0;
     this.freeSpring.set(weapon === KNIFE ? 1 : 0);
     this.liftSpring.set(0);
     this.lowSpring.set(0);
     this.magHold.set(0);
-    this.sway.set([0, 0, 0, 0]);
+    this.sway.set([0, 0, 0, 0, 0]);
     this.lean.set([0, 0, 0]);
     this.airSpring.set(0);
     this.paceSpring.set(0);
@@ -235,15 +283,21 @@ export class ViewMotion {
 
   /** A shot from the weapon in hand. */
   fire() {
-    const k = KICK[this.shown];
+    this.inspecting = null;
     this.side = -this.side;
-    for (let i = 0; i < 6; i++) this.kick.list[i].kick(i === 0 || i >= 4 ? k[i] * this.side : k[i]);
+    this.kick.fire(this.shown);
     this.boltAge = 0;
+  }
+
+  /** The player looks the weapon over, from the start again if they already do. */
+  inspect() {
+    this.inspecting = 0;
   }
 
   /** A swing of the knife; `back`: it struck from behind (or is the second attack). Two in a row go across and back. */
   strike(back) {
     const again = this.swing === "slash" && this.swingAge < BACKHAND_WITHIN;
+    this.inspecting = null;
     this.swing = back ? "stab" : again ? "backhand" : "slash";
     this.swingAge = 0;
   }
@@ -252,10 +306,11 @@ export class ViewMotion {
    * One frame. `s`: {weapon, wanted (asked for, not yet held, or null), drawLeft, drawTime, reloadLeft, reloadTime (the
    * held weapon's), empty (nothing in the magazine), right, forward (m/s), moved (metres since the last frame),
    * onGround, vy, crouch, yaw, pitch (the view), busy (the hands are on the map or the device), lift (a canister held
-   * up), still (reduced motion)}.
+   * up), atEye (0 to 1: looking down the sights), still (reduced motion)}.
    */
   update(s, dt) {
     this.cues.length = 0;
+    this.calm = s.still;
     const goal = s.wanted ?? s.weapon;
     this.choose(goal, dt);
     const settled = this.shown === s.weapon;
@@ -267,7 +322,14 @@ export class ViewMotion {
     this.swingAge += dt;
     this.boltAge += dt;
     this.sound(settled && !putAway, draw, reload);
-    let response = 0.085;
+    let response = 0.06;
+    if (this.inspecting !== null) {
+      const rows = INSPECT[this.shown];
+      const from = this.inspecting;
+      this.inspecting += dt;
+      if (putAway || draw < 1 || reload !== null || s.busy || s.lift || s.atEye > 0 || s.still || this.swing !== null || this.inspecting > rows[rows.length - 1][0]) this.inspecting = null;
+      else if (!this.fresh) this.passed(INSPECT_CUES[this.shown], from, this.inspecting);
+    }
     this.bolt = 0;
     this.spin = 0;
     if (putAway) {
@@ -275,24 +337,31 @@ export class ViewMotion {
       response = 0.24;
       this.swing = null;
     } else if (draw < 1) {
-      sampleTrack(DRAW[this.shown], s.still ? smooth(draw) * 0.88 : draw, this.target);
+      flowTrack(DRAW[this.shown], s.still ? smooth(draw) * 0.88 : draw, this.target);
       this.bolt = sampleTrack(DRAW_BOLT[this.shown], draw, this.one)[0];
       if (this.shown === KNIFE && !s.still) this.spin = sampleTrack(KNIFE_SPIN, draw, this.one)[0];
       this.swing = null;
     } else if (reload !== null) {
-      sampleTrack(RELOAD[this.shown], reload, this.target);
+      flowTrack(RELOAD[this.shown], reload, this.target);
       this.bolt = sampleTrack(RELOAD_BOLT[this.shown], reload, this.one)[0];
     } else if (this.swing !== null && this.shown === KNIFE) {
       sampleTrack(SWINGS[this.swing], this.swingAge, this.target);
       response = 0.045;
       const rows = SWINGS[this.swing];
       if (this.swingAge > rows[rows.length - 1][0]) this.swing = null;
+    } else if (this.inspecting !== null) {
+      flowTrack(INSPECT[this.shown], this.inspecting, this.target);
+      this.bolt = sampleTrack(INSPECT_BOLT[this.shown], this.inspecting, this.one)[0];
+      if (this.shown === KNIFE) this.spin = sampleTrack(INSPECT_SPIN, this.inspecting, this.one)[0] % (Math.PI * 2);
+      if (this.shown === SIDEARM && s.empty) this.bolt = 1;
+      response = 0.09;
     } else {
       this.target.fill(0);
       if (this.shown === SIDEARM && s.empty) this.bolt = 1; // it stands open on an empty magazine
+      response = 0.11;
     }
     // A shot throws the bolt back and lets it shut.
-    if (this.boltAge < 0.07) this.bolt = Math.max(this.bolt, 1 - smooth((this.boltAge - 0.02) / 0.05));
+    if (this.boltAge < 0.065) this.bolt = Math.max(this.bolt, smooth(this.boltAge / 0.012) * (1 - smooth((this.boltAge - 0.024) / 0.04)));
     this.track.step(this.target, response, 1, dt);
 
     this.moveLeft(s, settled && !putAway, draw, reload, dt);
@@ -330,20 +399,26 @@ export class ViewMotion {
     if (!this.fresh) {
       if (draw < 1 || this.lastDraw < 1) this.passed(DRAW_CUES[this.shown], draw < this.lastDraw ? 0 : this.lastDraw, draw);
       if (reload !== null) this.passed(RELOAD_CUES[this.shown], this.lastReload === null || reload < this.lastReload ? 0 : this.lastReload, reload);
-      if (draw >= 1 && this.lastDraw < 1) this.kick.list[2].kick(-0.35); // ready: it is pushed home
+      if (draw >= 1 && this.lastDraw < 1) this.kick.knock(2, READY);
     }
     this.lastDraw = draw;
     this.lastReload = reload;
   }
 
   passed(cues, from, to) {
-    for (const [at, kind] of cues) if (at > from && at <= to) this.cues.push(kind);
+    for (const [at, kind] of cues) {
+      if (!(at > from && at <= to)) continue;
+      this.cues.push(kind);
+      if (this.calm) continue;
+      for (const [i, speed] of KNOCKS[kind] ?? []) this.kick.knock(i, speed * KNOCK_SHARE[this.shown]);
+    }
   }
 
   moveLeft(s, current, draw, reload, dt) {
     const id = this.shown;
-    const rows = !current ? null : draw < 1 ? this.drawLeft[id] : reload !== null ? this.reloadLeft[id] : null;
-    if (rows) sampleTrack(rows, draw < 1 ? draw : reload, this.leftTarget);
+    const looks = current && draw >= 1 && reload === null && this.inspecting !== null;
+    const rows = !current ? null : draw < 1 ? this.drawLeft[id] : reload !== null ? this.reloadLeft[id] : looks ? this.inspectLeft[id] : null;
+    if (rows) flowTrack(rows, draw < 1 ? draw : reload !== null ? reload : this.inspecting, this.leftTarget);
     else {
       const p = this.points[id].support;
       this.leftTarget[0] = p[0];
@@ -351,10 +426,11 @@ export class ViewMotion {
       this.leftTarget[2] = p[2];
       this.leftTarget[3] = this.leftTarget[4] = this.leftTarget[5] = 0;
     }
-    this.leftTrack.step(this.leftTarget, 0.075, 1, dt);
+    this.leftTrack.step(this.leftTarget, 0.055, 1, dt);
     for (let i = 0; i < 6; i++) this.left[i] = this.leftTrack.x[i];
     this.lift = this.liftSpring.step(s.lift ? 1 : 0, 0.24, 0.82, dt);
-    this.free = Math.min(1, Math.max(this.freeSpring.step(id === KNIFE ? 1 : 0, 0.18, 1, dt), this.lift, 0));
+    const loose = id === KNIFE ? 1 : looks && INSPECT_FREE[id] ? sampleTrack(INSPECT_FREE[id], this.inspecting, this.one)[0] : 0;
+    this.free = Math.min(1, Math.max(this.freeSpring.step(loose, looks ? 0.08 : 0.18, 1, dt), this.lift, 0));
   }
 
   /**
@@ -368,6 +444,7 @@ export class ViewMotion {
     const out = current && reload !== null && reload >= rule.out && reload < rule.in;
     this.magSeen = !(out && reload >= rule.gone && reload < rule.back);
     const p = this.points[this.shown].magAt;
+    this.magTurn = current && reload !== null ? flowTrack(MAG_TURN[this.shown], reload, this.one)[0] : 0;
     if (out && rule.falls && reload < rule.back) {
       const t = (reload - rule.out) / (rule.gone - rule.out);
       this.mag[0] = -0.02 * t;
@@ -390,7 +467,7 @@ export class ViewMotion {
     const rest = REST[this.shown];
     const low = this.lowSpring.step(s.busy ? 1 : 0, 0.26, 1, dt);
     this.lowered = Math.min(1, Math.max(0, low));
-    const kick = this.kick.step(this.zero, this.shown === RIFLE ? 0.13 : 0.17, 0.72, dt);
+    const kick = this.kick.step(this.shown, dt, s.still);
     const g = this.gun;
     const t = this.track.x;
     for (let i = 0; i < 6; i++) g[i] = rest[i] + t[i] + kick[i] + this.lowered * LOW[this.shown][i];
@@ -399,7 +476,12 @@ export class ViewMotion {
 
   /** The body behind the weapon: the stride, the strafe, the turn of the view, a jump and its landing. */
   life(s, dt, g) {
-    if (s.onGround && !this.wasGrounded && !s.still) this.kick.list[1].kick(-clamp(this.fallSpeed * 0.16, 0.85));
+    if (s.onGround && !this.wasGrounded && !s.still) {
+      const hard = clamp(this.fallSpeed * 0.16, 0.95);
+      this.kick.knock(1, -hard * 1.5);
+      this.kick.knock(3, -hard * 1.3);
+      this.kick.knock(5, hard * 0.9 * this.side);
+    }
     this.wasGrounded = s.onGround;
     this.fallSpeed = s.onGround ? 0 : Math.max(0, -s.vy);
     const turn = this.lastYaw === null || !(dt > 0) ? 0 : wrap(s.yaw - this.lastYaw) / dt;
@@ -413,27 +495,32 @@ export class ViewMotion {
     w[1] = clamp(-nod * 0.0022, 0.01);
     w[2] = clamp(-turn * 0.011, 0.05);
     w[3] = clamp(-nod * 0.011, 0.045);
-    const sway = this.sway.step(w, 0.2, 0.85, dt);
+    w[4] = clamp(turn * 0.014, 0.07); // and roll into a turn
+    const sway = this.sway.step(w, 0.22, 0.72, dt);
     const e = this.leanTarget;
     e[0] = clamp(-s.right * 0.0013, 0.009);
     e[1] = clamp(-s.forward * 0.0016, 0.011);
     e[2] = clamp(-s.right * 0.0075, 0.045);
-    const lean = this.lean.step(e, 0.3, 0.9, dt);
+    const lean = this.lean.step(e, 0.3, 0.7, dt); // a quick stop swings it past
     const air = this.airSpring.step(s.onGround ? 0 : clamp(-s.vy * 0.0034, 0.017), 0.16, 1, dt);
 
     const speed = Math.hypot(s.right, s.forward);
     const pace = this.paceSpring.step(s.onGround ? Math.min(1.3, speed / RUN) : 0, 0.22, 1, dt);
+    const before = this.stride;
     this.stride = (this.stride + (2 * Math.PI * s.moved) / STRIDE) % (2 * Math.PI);
+    if (s.onGround && Math.floor(before / Math.PI) !== Math.floor(this.stride / Math.PI)) this.kick.knock(1, -0.16 * pace * (1 - (s.atEye ?? 0))); // a foot comes down
     const c = Math.sin(this.stride);
     const d = Math.cos(2 * this.stride);
+    this.breath = (this.breath + dt) % 1000;
+    const calm = (1 - Math.min(1, pace * 2)) * (1 - (s.atEye ?? 0));
     const busyHands = this.track.x[1] < -0.02 ? 0.5 : 1;
     const wide = this.shown === KNIFE ? 1.9 : 1;
     const b = pace * busyHands;
     g[0] += sway[0] + lean[0] + b * wide * 0.0072 * c;
-    g[1] += sway[1] + air + b * wide * 0.0042 * d - b * 0.004 - s.crouch * 0.004;
+    g[1] += sway[1] + air + b * wide * 0.0042 * d - b * 0.004 - s.crouch * 0.004 + calm * 0.0011 * Math.sin(this.breath * 1.7);
     g[2] += -lean[1] + (this.shown === KNIFE ? 0.012 * b * c : 0);
-    g[3] += sway[3] + b * 0.006 * d - air * 1.6;
+    g[3] += sway[3] + b * 0.006 * d - air * 1.6 + calm * 0.0021 * Math.sin(this.breath * 1.7 - 0.7);
     g[4] += sway[2] + b * wide * 0.006 * c;
-    g[5] += lean[2] + b * wide * 0.012 * c + s.crouch * 0.05;
+    g[5] += lean[2] + sway[4] + b * wide * 0.014 * c + s.crouch * 0.05 + calm * 0.0022 * Math.sin(this.breath * 0.93);
   }
 }

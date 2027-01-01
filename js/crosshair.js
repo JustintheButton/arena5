@@ -1,8 +1,10 @@
 // The Tactical display's crosshair as the player sets it: colour, the four lines, the outline, the dot. Kept in the browser.
+import { drawCode, readCode } from "./crosscode.js";
+
 const KEY = "arena.crosshair";
 export const COLOURS = { white: "#ffffff", green: "#4dff6a", cyan: "#4de8ff", yellow: "#fff04d", pink: "#ff6ad5", red: "#ff4d4d" };
 export const LIMITS = { length: [0, 20], width: [1, 6], gap: [0, 20] };
-export const DEFAULT = { colour: "white", length: 7, width: 2, gap: 4, outline: true, dot: true, opens: true };
+export const DEFAULT = { colour: "white", length: 7, width: 2, gap: 4, outline: true, dot: true, opens: true, code: "" }; // code: a VALORANT crosshair code, which then stands in place of the rest
 
 /** A kept crosshair made sound: whatever is missing or out of its limits is the default's. */
 export function soundCrosshair(kept) {
@@ -11,6 +13,7 @@ export function soundCrosshair(kept) {
   if (Object.hasOwn(COLOURS, kept.colour)) out.colour = kept.colour;
   for (const [name, [low, high]] of Object.entries(LIMITS)) if (Number.isInteger(kept[name]) && kept[name] >= low && kept[name] <= high) out[name] = kept[name];
   for (const name of ["outline", "dot", "opens"]) if (typeof kept[name] === "boolean") out[name] = kept[name];
+  if (typeof kept.code === "string" && readCode(kept.code)) out.code = kept.code;
   return out;
 }
 
@@ -32,6 +35,12 @@ export function crosshairVars(c) {
 
 export function applyCrosshair(c, style = document.body.style) {
   for (const [name, value] of Object.entries(crosshairVars(c))) style.setProperty(name, value);
+  const root = globalThis.document?.getElementById("crosshair");
+  if (!root) return;
+  let own = root.querySelector(".ch-code");
+  if (!own && c.code) root.append(own = Object.assign(document.createElement("span"), { className: "ch-code" }));
+  if (own) drawCode(own, c.code ? readCode(c.code) : null);
+  root.classList.toggle("coded", Boolean(c.code));
 }
 
 /** Moves the lines `px` further out, by how far the shots stray, where the player wants to see that (`opens`). */
@@ -77,7 +86,21 @@ export function crosshairRows(storage) {
     box.addEventListener("change", () => set(name, box.checked));
     return make("label", { className: "ch-tick" }, box, words);
   };
-  return make("div", { className: "ch-settings" }, make("b", {}, "Crosshair"), colours,
+  const own = make("fieldset", { className: "ch-own", disabled: c.code !== "" });
+  const field = make("input", { type: "text", className: "ch-codefield", value: c.code, placeholder: "0;P;c;5;h;0;…", spellcheck: false, autocomplete: "off" });
+  field.setAttribute("aria-label", "VALORANT crosshair code");
+  const said = make("small", { className: "ch-said" });
+  const say = () => {
+    const text = field.value.trim(), good = text === "" || readCode(text) !== null;
+    said.textContent = good ? "" : "That is not a crosshair code.";
+    if (!good) return;
+    own.disabled = text !== "";
+    set("code", text);
+  };
+  field.addEventListener("input", say);
+  for (const name of ["keydown", "keyup"]) field.addEventListener(name, (e) => { if (e.key !== "Escape") e.stopPropagation(); }); // typing moves nobody
+  own.append(colours,
     ...[["length", "Length"], ["width", "Thickness"], ["gap", "Gap"]].map(slider),
     make("span", { className: "ch-ticks" }, ...[["outline", "Outline"], ["dot", "Centre dot"], ["opens", "Opens while firing"]].map(tick)));
+  return make("div", { className: "ch-settings" }, make("b", {}, "Crosshair"), make("label", { className: "ch-row ch-coderow" }, "VALORANT code", field), said, own);
 }

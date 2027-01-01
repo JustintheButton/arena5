@@ -25,6 +25,7 @@ export const ACTIONS = [
   ["rifle", "Rifle", ["Digit1"]],
   ["sidearm", "Sidearm", ["Digit2"]],
   ["knife", "Knife", ["Digit3"]],
+  ["inspect", "Look your weapon over", ["KeyY"]],
   ["guns", "Choose a gun", ["KeyB"]],
   ["board", "Scoreboard", ["Tab"]],
 ];
@@ -38,7 +39,7 @@ export const AGENT_ACTIONS = [
   ["ability2", "Second ability", ["KeyQ"]],
   ["ability3", "Third ability", ["KeyE"]],
   ["ultimate", "Ultimate", ["KeyX"]],
-  ...ACTIONS.filter(([a]) => ["rifle", "sidearm", "knife", "guns", "board"].includes(a)),
+  ...ACTIONS.filter(([a]) => ["rifle", "sidearm", "knife", "inspect", "guns", "board"].includes(a)),
 ];
 /** The actions of an agent's abilities, and which. */
 export const ABILITY_OF = { ability1: 0, ability2: 1, ability3: 2, ultimate: 3 };
