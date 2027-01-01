@@ -379,6 +379,7 @@ export class ViewMotion {
     this.away += dt;
     if (this.away < PUT_AWAY && this.track.x[1] > LOW[this.shown][1] * RISE_FROM) return;
     this.shown = goal;
+    this.lastDraw = 0;
     this.away = 0;
     this.track.set(RISE[goal]);
     this.magHold.set(0);
@@ -392,7 +393,7 @@ export class ViewMotion {
   /** The cues the draw or the reload has passed since the last frame. */
   sound(current, draw, reload) {
     if (!current) {
-      this.lastDraw = 0;
+      // lastDraw stays: the next picture may still have the old weapon in the hand, and it is not drawn again.
       this.lastReload = null;
       return;
     }
