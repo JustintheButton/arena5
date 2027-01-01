@@ -66,7 +66,7 @@ import { CharsView } from "./charsview.js";
 import { AGENT_NAMES, abilityOf, agentRow, agentsOf, droneOf, thingsOf, touched } from "./agents.js";
 import { AgentBar, LATE, runView } from "./agentbar.js";
 import { KillBanner, KillCount } from "./killbanner.js";
-import { Caught, Marks, blindFor, marksOf } from "./marks.js";
+import { Marks, blindFor, marksOf } from "./marks.js";
 import { DeviceKnown, cloudsOf, sees, shutOff } from "./mapsight.js";
 import { TacticalHud, displayRow } from "./tacticalhud.js";
 import { warmLight } from "./artlight.js";
@@ -265,7 +265,6 @@ const minimap = friends ? new Minimap(document.getElementById("hud")) : null;
 const marks = new Marks(document.getElementById("hud")); // names over mates, a closed eye over whoever cannot see
 const killBanner = new KillBanner(document.getElementById("hud"));
 let killCount = null; // the player's kills this round, for the banner and its sound
-let caught = null; // whom their flashes catch
 let deviceKnown = null; // whether they may know where the planted device is
 let ticked = null; // Run it Back's last second heard
 const board = friends ? new Scoreboard(document.getElementById("hud"))
@@ -454,7 +453,6 @@ function begin(h) {
   roundEndSeen = null;
   const playing = Number.isInteger(h.you) && h.mode === "play";
   killCount = playing ? new KillCount(h, h.you) : null;
-  caught = new Caught();
   deviceKnown = objective ? new DeviceKnown(h) : null;
   killBanner.clear();
   marks.clear();
@@ -888,7 +886,7 @@ function draw(frame, dt, now, replay = null) {
   } else useLine.update(null);
   hud.update(frame, fpSlot, isFirstPerson(rig.mode) ? rig.mode : null, now, objectiveState);
   minimap?.update(frame, fpSlot, deviceKnown?.update(frame, play?.slot ?? null) ?? true);
-  drawMarks(frame, own, now);
+  drawMarks(frame, own);
   runClock(own ? runView(agentRow(frame, play.slot)) : null);
   tactical?.update(frame, fpSlot, { held: own ? play.ability?.index ?? null : null, tally: board?.tally ?? null, story: hud.story });
   board?.update(frame);
@@ -1222,8 +1220,8 @@ function flashPlace(frame, slot) {
   return spotOf({ x: vec3.x, y: vec3.y, ahead });
 }
 
-/** Through the player's own eyes: names over mates, a closed eye over enemies in sight who cannot see, and whom a flash of theirs caught. */
-function drawMarks(frame, own, now) {
+/** Through the player's own eyes: names over mates, and a closed eye over enemies in sight who cannot see. */
+function drawMarks(frame, own) {
   if (!own || !friends) return marks.clear();
   const slot = play.slot;
   const eye = rig.camera.position;
@@ -1235,9 +1233,6 @@ function drawMarks(frame, own, now) {
     eye: eye.toArray(), dir: vec3.toArray(), team: (i) => hello.slots[i].team, seen: (i) => sees(hello.map, hello.body, fov, me, frame.players[i], clouds, null, shut),
   });
   marks.update(list, (i) => labelAt(frame.players[i]));
-  const foes = frame.players.map((_, i) => i).filter((i) => hello.slots[i].team !== hello.slots[slot].team);
-  const mine = agents ? [...thingsOf(frame, agents, "flashed"), ...thingsOf(frame, agents, "curveball"), ...thingsOf(frame, agents, "paranoia")].filter((t) => t.owner === slot).length : 0;
-  marks.flashed(caught?.note(frame, foes, mine, hello.tick_rate) ?? 0, now);
 }
 
 /** Screen position just above a player's head, or null when off screen. */

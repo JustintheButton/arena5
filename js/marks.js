@@ -34,43 +34,12 @@ export function marksOf(frame, names, you, { eye, dir, team, seen }) {
   return out;
 }
 
-/**
- * How many enemies the player's own flash has just caught: those who could not see since this frame and could before, while a
- * flash or a shade of theirs is about. thrown: whether one of the player's is in the world now or was a moment ago.
- */
-export class Caught {
-  constructor() {
-    this.was = new Map();
-    this.thrownAt = -Infinity;
-  }
-
-  /** things: the player's own flashes in the world now (agents.js thingsOf), the count of them. */
-  note(frame, foes, things, rate) {
-    if (things > 0) this.thrownAt = frame.tick;
-    if (frame.tick < this.thrownAt) this.thrownAt = -Infinity; // another match
-    const mine = frame.tick - this.thrownAt <= 0.5 * rate;
-    let n = 0;
-    for (const slot of foes) {
-      const now = blindFor(frame, slot);
-      if (mine && now > (this.was.get(slot) ?? 0) + 0.2) n++;
-      this.was.set(slot, now);
-    }
-    return n;
-  }
-}
-
 export class Marks {
   constructor(root) {
     this.root = document.createElement("div");
     this.root.id = "marks";
     root.prepend(this.root); // under everything else of the display
     this.items = new Map();
-    this.caught = document.createElement("div");
-    this.caught.id = "caught";
-    this.caught.hidden = true;
-    root.append(this.caught);
-    this.caughtUntil = 0;
-    this.caughtCount = 0;
   }
 
   /** list: marksOf's; at: slot => {x, y} on the screen, or null; whole: the longest a blindness lasts, for the line under the eye. */
@@ -104,18 +73,7 @@ export class Marks {
     }
   }
 
-  /** The player's flash caught n more: the count stands by the crosshair for a moment. */
-  flashed(n, now) {
-    if (n > 0) {
-      this.caughtCount = now < this.caughtUntil ? this.caughtCount + n : n;
-      this.caughtUntil = now + 1.4;
-      this.caught.replaceChildren(...Array.from({ length: this.caughtCount }, () => icon("blinded", "Enemy flashed")));
-      this.caught.hidden = false;
-    } else if (!this.caught.hidden && now >= this.caughtUntil) this.caught.hidden = true;
-  }
-
   clear() {
     this.update([], () => null);
-    this.caught.hidden = true;
   }
 }
